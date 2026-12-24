@@ -96,6 +96,11 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		return nil, fmt.Errorf("spec validation failed: %w", err)
 	}
 
+	dag, err := BuildDAG(testenvSpec)
+	if err != nil {
+		return nil, fmt.Errorf("planning the resources: %w", err)
+	}
+
 	artifactDir := filepath.Join(input.TmpDir, input.TestID)
 	if err := os.MkdirAll(artifactDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create artifact directory %q: %w", artifactDir, err)
@@ -106,11 +111,6 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		if err := o.manager.Start(providerCfg); err != nil {
 			return nil, fmt.Errorf("failed to start provider %q: %w", providerCfg.Name, err)
 		}
-	}
-
-	dag, err := BuildDAG(testenvSpec)
-	if err != nil {
-		return nil, fmt.Errorf("failed to build DAG: %w", err)
 	}
 
 	phases, err := dag.TopologicalSort()

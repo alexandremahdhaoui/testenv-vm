@@ -291,6 +291,11 @@ components:
         provider:
           type: string
           description: Name of the provider to use. If empty, uses default provider.
+        dependsOn:
+          type: array
+          description: Names of the VMs that must be ready before this VM starts. Networks, keys and images that the VM names are already needs. The position in the list is not a need.
+          items:
+            type: string
         spec:
           $ref: '#/components/schemas/VMSpec'
         providerSpec:
