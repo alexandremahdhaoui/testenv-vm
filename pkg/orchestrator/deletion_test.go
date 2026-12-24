@@ -81,6 +81,41 @@ func TestTheErrorNamesTheRecordToRemoveWhenAProviderNeverDeletes(t *testing.T) {
 	}
 }
 
+func TestAFailedDeletionNamesEveryLeftResourceAsItsProviderKnowsIt(t *testing.T) {
+	provider := newFaultyStub(t)
+	o := orchestratorIn(t, t.TempDir())
+	mustCreate(t, o, provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, []any{smallVM("v", "one", "v")}))
+	provider.start("fail.vm_delete")
+
+	err := deleteEnv(o)
+	if err == nil {
+		t.Fatal("Delete() succeeded although the provider fails")
+	}
+	prefix := shortHash("env")
+	for _, name := range []string{"vm/v named " + prefix + "-v by its provider", "network/one named " + prefix + "-one by its provider"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("Delete() error = %v, want %q in it", err, name)
+		}
+	}
+}
+
+func TestTheResourcesOfALostRecordAreNamedFromTheMetadata(t *testing.T) {
+	prefix := shortHash("env")
+	for want, metadata := range map[string]map[string]string{
+		"resources may still exist, their provider names start with " + prefix + "-": {
+			"testenv-kind.clusterName": "c", "testenv-vm.stateDir": "/s",
+		},
+		"resources may still exist, their provider names start with " + prefix + "-, known are network/a.b named " + prefix +
+			"-a.b by its provider, vm/v named " + prefix + "-v by its provider": {
+			"testenv-vm.vm.v.ip": "1", "testenv-vm.vm.v.mac": "2", "testenv-vm.network.a.b.ip": "3",
+		},
+	} {
+		if got := DescribeLostResources("env", metadata); got != want {
+			t.Errorf("DescribeLostResources() = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestADeletionWithoutItsProviderReturnsAnErrorAndARetryStartsTheProvider(t *testing.T) {
 	provider := newFaultyStub(t)
 	stateDir := t.TempDir()

@@ -14,6 +14,22 @@
 
 package state
 
+import (
+	"fmt"
+	"os"
+)
+
+func (s *Store) CheckRecordDirectory() error {
+	info, err := os.Stat(s.stateDir())
+	if err != nil {
+		return fmt.Errorf("looking for the directory of the records: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("looking for the directory of the records: %s is a file", s.stateDir())
+	}
+	return nil
+}
+
 func (s *Store) RecordPath(testID string) string {
 	return s.statePath(testID)
 }

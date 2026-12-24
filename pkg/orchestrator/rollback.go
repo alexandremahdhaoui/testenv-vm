@@ -65,7 +65,7 @@ func (e *Executor) deleteResources(ctx context.Context, state *v1.EnvironmentSta
 		err := e.deleteResource(ctx, node.Ref, state, isoConfig)
 		if err != nil {
 			mu.Lock()
-			failures = append(failures, &resourceError{resource: node.Ref, action: "delete", cause: err})
+			failures = append(failures, failedDeletion(node.Ref, isoConfig, err))
 			mu.Unlock()
 		}
 		return err
@@ -73,12 +73,14 @@ func (e *Executor) deleteResources(ctx context.Context, state *v1.EnvironmentSta
 
 	for _, v := range visits {
 		if v.skipped {
-			failures = append(failures, &resourceError{
-				resource: v.resource, action: "delete", cause: fmt.Errorf("not started, %s", v.reasonOfSkip(ctx)),
-			})
+			failures = append(failures, failedDeletion(v.resource, isoConfig, fmt.Errorf("not started, %s", v.reasonOfSkip(ctx))))
 		}
 	}
 	return failures
+}
+
+func failedDeletion(ref v1.ResourceRef, isoConfig *IsolationConfig, cause error) error {
+	return &resourceError{resource: ref, label: labelAtProvider(ref, isoConfig), action: "delete", cause: cause}
 }
 
 func deletionGraph(state *v1.EnvironmentState) *DAG {

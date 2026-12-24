@@ -30,6 +30,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+const prefixOfEnv = "b77349bf"
+
 var (
 	engineBinary       string
 	stubProviderBinary string
@@ -272,6 +274,8 @@ func TestDeleteRefusesWhenNeitherTheMetadataNorARecordNamesTheEnvironment(t *tes
 		call.workDir, call.tool = workDir, "delete"
 		if answer := callEngineInNewProcess(t, call); !answer.failed || !strings.Contains(answer.message, "TESTENV_VM_STATE_DIR") {
 			t.Errorf("%s: delete answered failed=%v %q, want a refusal that names TESTENV_VM_STATE_DIR", name, answer.failed, answer.message)
+		} else if !strings.Contains(answer.message, prefixOfEnv+"-") {
+			t.Errorf("%s: delete answered %q, want the provider names of the resources in it", name, answer.message)
 		}
 	}
 	if records := recordedEnvironments(t, stateDir); len(records) != 1 {
@@ -286,6 +290,31 @@ func TestASecondDeleteSucceedsWhenTheMetadataNamesTheStateDirectory(t *testing.T
 		deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
 		if deleted.failed {
 			t.Fatalf("delete failed: %s", deleted.message)
+		}
+	}
+}
+
+func TestDeleteRefusesWhenTheDirectoryOfTheRecordsIsLost(t *testing.T) {
+	workDir := t.TempDir()
+	stateDir := filepath.Join(workDir, "declared")
+	created := createWithDeclaredStateDir(t, workDir, stateDir)
+	records := filepath.Join(stateDir, "state")
+
+	for _, lost := range []string{records, stateDir} {
+		if err := os.RemoveAll(lost); err != nil {
+			t.Fatalf("losing the directory: %v", err)
+		}
+		refused := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
+		if !refused.failed {
+			t.Fatalf("delete reported success although %s is gone and the network still exists", lost)
+		}
+		for _, part := range []string{records, prefixOfEnv + "-one", "artifact store of forge"} {
+			if !strings.Contains(refused.message, part) {
+				t.Errorf("delete answered %q, want %q in it", refused.message, part)
+			}
+		}
+		if _, err := os.Stat(records); err == nil {
+			t.Fatalf("the refused delete created %s, so the next delete would report success", records)
 		}
 	}
 }

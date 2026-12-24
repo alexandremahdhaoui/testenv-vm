@@ -46,6 +46,11 @@ func stateDirsForCreate(specStateDir string) (recordDir, providerDir string, err
 
 func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerDir string, err error) {
 	if recorded := input.Metadata[stateDirMetadataKey]; recorded != "" {
+		if err := state.NewStore(recorded).CheckRecordDirectory(); err != nil {
+			return "", "", fmt.Errorf(
+				"finding the record of test environment %q: %w: %s: delete them by hand and remove the environment from the artifact store of forge",
+				input.TestID, err, orchestrator.DescribeLostResources(input.TestID, input.Metadata))
+		}
 		return recorded, "", nil
 	}
 	recordDir, err = filepath.Abs(cmp.Or(stateDirOfTheCaller, defaultStateDir))
@@ -54,8 +59,9 @@ func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerD
 	}
 	if record := state.NewStore(recordDir).RecordPath(input.TestID); !state.NewStore(recordDir).Exists(input.TestID) {
 		return "", "", fmt.Errorf(
-			"finding the record of test environment %q: its metadata has no %s and %s does not exist, so its machines may still run: set %s to the stateDir of forge.yaml and delete the environment again, or remove its entry from the artifact store of forge when nothing of it runs",
-			input.TestID, stateDirMetadataKey, record, orchestrator.StateDirVariable)
+			"finding the record of test environment %q: its metadata has no %s and %s does not exist: %s: set %s to the stateDir of forge.yaml and delete the environment again, or remove the environment from the artifact store of forge when none of them exists",
+			input.TestID, stateDirMetadataKey, record,
+			orchestrator.DescribeLostResources(input.TestID, input.Metadata), orchestrator.StateDirVariable)
 	}
 	return recordDir, stateDirOfTheCaller, nil
 }
