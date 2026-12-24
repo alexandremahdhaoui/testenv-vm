@@ -138,6 +138,19 @@ vms:
               - "{{ .Keys.my-key.PublicKey }}"
 ```
 
+All resources start at the same time, and each one waits only for the resources that it needs. A VM needs its networks and every key, image, network and VM that its templates name. The position in the list has no meaning. Name other needs with `dependsOn`, for example a VM that boots from the network that another VM serves:
+
+```yaml
+vms:
+  - name: boot-server
+    spec: { ... }
+  - name: boot-client
+    dependsOn: [boot-server]
+    spec: { ... }
+```
+
+A needed VM counts as ready when its `readiness` checks pass, or without checks when it has an address. The deletion runs in the other direction. The first failure and Ctrl-C stop the create and delete what exists. A second Ctrl-C ends testenv-vm at once, and the record stays for a later `delete`. The log names the plan, the need that each resource waited for, and the longest path.
+
 Every VM logs its serial console to `console/<vm>.log` in the testenv artifact directory, exported as `TESTENV_VM_<NAME>_CONSOLE_OUTPUT`. virtlogd rotates the log at 2 MiB. The older output stays readable in `<vm>.log.0`, and virtlogd creates a new log that the gate user cannot read.
 
 ### Booting an ISO

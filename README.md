@@ -73,7 +73,7 @@ forge test run e2e
 |                                                                    |
 |  +----------------+  +-------------+  +------------------------+   |
 |  | Spec Parser    |  | DAG Builder |  | Executor               |   |
-|  | - Validate     |  | - Deps graph|  | - Parallel phases      |   |
+|  | - Validate     |  | - Deps graph|  | - Parallel by needs    |   |
 |  | - Template     |  | - Topo sort |  | - Rollback on failure  |   |
 |  +----------------+  +-------------+  +------------------------+   |
 |                                                                    |
@@ -93,7 +93,7 @@ forge test run e2e
 +------------------+                +------------------+
 ```
 
-Forge calls testenv-vm's `create` MCP tool with a spec. The orchestrator parses the spec, builds a Directed Acyclic Graph (DAG) from template references, and executes resources in parallel phases. Each provider runs as a separate MCP server process, enabling process isolation and independent versioning. See [DESIGN.md](./DESIGN.md) for the full technical design.
+Forge calls testenv-vm's `create` MCP tool with a spec. The orchestrator parses the spec, builds a Directed Acyclic Graph (DAG) from the needs of each resource, and starts every resource as soon as its own needs are ready. Each provider runs as a separate MCP server process, enabling process isolation and independent versioning. See [DESIGN.md](./DESIGN.md) for the full technical design.
 
 ## Table of Contents
 
@@ -135,9 +135,9 @@ forge test run e2e_libvirt     # Run libvirt E2E tests (requires libvirt)
 
 ## How does dependency resolution work?
 
-Template references (e.g., `{{ .Keys.vm-ssh.PublicKey }}`) define edges in a DAG. Topological sort produces execution phases. Resources within a phase execute in parallel. Phases execute sequentially.
+Template references (e.g., `{{ .Keys.vm-ssh.PublicKey }}`) define edges in a DAG. The networks of a VM and the VM names in `dependsOn` are edges too. Every resource starts as soon as the resources that it needs are ready, and the deletion runs in the other direction. The position in a list has no meaning.
 
-Templates render just-in-time: immediately before resource creation, using values from already-completed resources. This prevents forward references and ensures deterministic execution order.
+Templates render just before the creation of a resource. Every resource that a template names is a need, so its values exist at that moment.
 
 ## How do I create VMs at runtime?
 

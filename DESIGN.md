@@ -12,7 +12,7 @@ testenv-vm solves this by separating orchestration from provisioning. A central 
 
 Ordered by priority. When tenets conflict, the higher-ranked tenet wins.
 
-1. **Correctness over speed.** Resources are created in dependency order. Parallel execution happens only within a phase where resources are independent of each other.
+1. **Correctness over speed.** A resource starts only when every resource that it needs is ready. Resources that do not need each other start at the same time.
 2. **Reliable cleanup over fast cleanup.** Best-effort deletion continues through individual failures. JSON state files enable cleanup across process restarts.
 3. **Provider isolation.** Providers run as separate processes. The orchestrator communicates via MCP/JSON-RPC 2.0. Providers can be developed and versioned independently.
 4. **Declarative over imperative.** Users declare desired state in `forge.yaml`. The engine resolves dependencies, renders templates, and executes operations.
@@ -24,7 +24,7 @@ From the user perspective:
 
 - Define VM test environments in `forge.yaml` with keys, networks, and VMs.
 - Automatic dependency resolution from template references between resources.
-- Parallel resource creation within independent execution phases.
+- Parallel creation and deletion of resources that do not need each other.
 - Reliable cleanup even after partial failures or process restarts.
 - Template-based cross-resource references (e.g., SSH public key in cloud-init).
 - Runtime VM creation during test execution via the client library.
@@ -45,7 +45,7 @@ From the user perspective:
 
 - Create a 4-resource environment (1 key, 1 bridge network, 1 libvirt network, 1 VM) in under 120 seconds.
 - Clean up all resources on failure with zero leaked resources.
-- Support parallel execution of independent resources within a phase.
+- Start every resource as soon as its own needs are ready, without waiting for unrelated resources.
 - 13 MCP tools per provider covering 3 resource types.
 - 9 error codes for structured error handling.
 - 6 resource status values tracking full lifecycle.
@@ -103,15 +103,14 @@ Orchestrator                          Provider MCP Server
      |                                       |
      |-- Parse spec (v1.SpecFromMap) ------->|
      |-- ValidateEarly (Phase 1) ----------->|
-     |-- BuildDAG (template scanning) ------>|
-     |-- TopologicalSort (Kahn's alg.) ----->|
+     |-- BuildDAG, refuse a circle --------->|
      |                                       |
      |-- Start provider processes ---------->|
      |-------- provider_capabilities ------->|
      |<------- {resources, operations} ------|
      |                                       |
-     |   For each phase (sequential):        |
-     |     For each resource (parallel):     |
+     |   For each resource (parallel):       |
+     |       |-- Wait for its own needs      |
      |       |-- Render templates (JIT) ---->|
      |       |-- ValidateResourceRefsLate -->|
      |       |      (Phase 2)               |
@@ -127,25 +126,19 @@ Orchestrator                          Provider MCP Server
 ### Delete Flow
 
 ```
-[Load State] --> [Start Providers] --> [Reverse Phase Order]
+[Load Record] --> [Start Providers] --> [Read the needs of each resource]
                                               |
                  +----------------------------+
                  v
-         +---------------+
-         | For each phase | (reverse order, sequential)
-         +-------+-------+
+   For each resource (parallel):
+     wait until every resource that needs it is deleted
+     delete it and save the record
                  |
-     +-----------+-----------+
-     v                       v
-[Delete Resource]      [Delete Resource]    (parallel within phase)
-     |                       |
-     v                       v
-[Best Effort]          [Best Effort]
-[Continue on Error]    [Continue on Error]
-     |                       |
-     +-----------+-----------+
-                 v
-[Delete State File] --> [Remove Artifact Dir] --> [Done]
+        +--------+-----------------+
+        v                          v
+ all deleted                 one failed
+ remove the artifact         keep what it needs,
+ directory and the record    keep the record, return an error
 ```
 
 ### Dependency Resolution (DAG)
@@ -186,10 +179,10 @@ Dependency Graph:
                     |   (vm)    |
                     +-----------+
 
-Execution Phases:
-  Phase 1: vm-ssh (key), bridge (network)   [parallel: 2 resources]
-  Phase 2: libvirt-net, dnsmasq             [parallel: 2 resources]
-  Phase 3: test-vm (vm)                     [parallel: 1 resource]
+Start of each resource:
+  vm-ssh, bridge         start at once
+  libvirt-net, dnsmasq   start when bridge is ready
+  test-vm                starts when vm-ssh and libvirt-net are ready, dnsmasq may still be starting
 ```
 
 ### Engine Resolution
@@ -202,7 +195,15 @@ testenv-vm implements Forge's testenv interface via `create` and `delete` MCP to
 
 ### Parallel Execution
 
-DAG topological sort (Kahn's algorithm) produces execution phases. Resources within a phase have no mutual dependencies and execute in parallel using goroutines with `sync.WaitGroup`. Phases execute sequentially. A mutex protects shared state modifications during parallel resource creation.
+Every resource has one goroutine that waits for the resources that it needs and then calls the provider. `DAG.walk` does this for the creation and for the deletion, and the deletion uses the same graph in the other direction. A mutex protects the record and the template values.
+
+The needs of a resource come from three places: every resource name inside a template expression, the literal names in `network`, `networks` and `attachTo`, and the VM names in `dependsOn`. The position in a list is never a need. A circle is refused with its names before a provider starts.
+
+The first failure stops the running starts and starts nothing new. The rollback then deletes everything that the record holds. An interrupt from the terminal does the same, and a second interrupt ends the engine at once and leaves the record.
+
+There is no limit for the number of parallel starts. All VMs of an environment run at the same time in any case, so a parallel start needs no more memory than a serial one.
+
+The log shows the plan, when each resource starts, the need that it waited for last, how long it took, and the longest path.
 
 ## Technical Design
 
@@ -252,8 +253,8 @@ type EnvironmentState struct {
     Stage         string
     Status        string           // pending, creating, ready, failed, destroying, destroyed
     Spec          *Spec
-    Resources     ResourceMap      // Keys, Networks, VMs
-    ExecutionPlan *ExecutionPlan   // Phases of ResourceRefs
+    Resources     ResourceMap      // Keys, Networks, VMs, each with the resources that it needs
+    ExecutionPlan *ExecutionPlan   // Only in records of older versions, still read for the deletion
     Errors        []ErrorRecord
     ArtifactDir   string
 }
@@ -278,9 +279,10 @@ type OperationError struct {
 
 // Provider self-description
 type CapabilitiesResponse struct {
-    ProviderName string
-    Version      string
-    Resources    []ResourceCapability
+    ProviderName       string
+    Version            string
+    ConcurrentRequests bool     // JSON key concurrentRequests
+    Resources          []ResourceCapability
 }
 ```
 
@@ -305,6 +307,10 @@ Communication uses MCP over JSON-RPC 2.0 on stdio. Each provider process reads J
 | key_get              | Get key state                  |
 | key_list             | List keys                      |
 | key_delete           | Delete key pair                |
+
+**Several requests at once.** A provider sets `concurrentRequests` to true in its capabilities when it can work on several requests at the same time. testenv-vm sends one request at a time to a provider that does not set it, so a provider of an older version keeps working.
+
+**Cancel.** testenv-vm sends the MCP notification `notifications/cancelled` with the `requestId` when it no longer wants the result of a request. A provider must still answer that request, with an error or with the resource, because testenv-vm deletes the resource only after the answer. A provider that ignores the notification only makes the cancel slower.
 
 **9 Error Codes:**
 
@@ -465,14 +471,8 @@ State JSON Structure:
   "resources": {
     "keys":     { "<name>": { "provider": "...", "status": "...", "state": {...} } },
     "networks": { "<name>": { "provider": "...", "status": "...", "state": {...} } },
-    "vms":      { "<name>": { "provider": "...", "status": "...", "state": {...} } }
-  },
-  "executionPlan": {
-    "phases": [
-      { "resources": [{ "kind": "key", "name": "vm-ssh" }] },
-      { "resources": [{ "kind": "network", "name": "bridge" }] },
-      ...
-    ]
+    "vms":      { "<name>": { "provider": "...", "status": "...", "state": {...},
+                  "needs": [{ "kind": "network", "name": "bridge" }] } }
   },
   "errors": []
 }
@@ -482,11 +482,11 @@ State JSON Structure:
 
 **Provider pattern.** Each provider runs as a separate MCP server process communicating via JSON-RPC 2.0 on stdio. The orchestrator starts providers, fetches capabilities, routes tool calls, and stops providers on shutdown. Process isolation prevents provider crashes from taking down the orchestrator and enables independent versioning.
 
-**DAG-based execution.** Template references and explicit fields (`attachTo`, `network`) define edges in a directed acyclic graph. Kahn's algorithm produces topologically sorted execution phases. Resources within a phase run in parallel via goroutines. Phases execute sequentially, guaranteeing dependency order.
+**DAG-based execution.** Template references and explicit fields (`attachTo`, `network`, `networks`, `dependsOn`) define edges in a directed acyclic graph. Every resource waits for its own needs and for nothing else.
 
 **Two-phase validation.** Phase 1 (`ValidateEarly`) validates spec structure, key types, provider references, and template reference targets before any resources are created. Templated fields are deferred and tracked in `TemplatedFields`. Phase 2 (`ValidateResourceRefsLate`) validates resolved values after template rendering, immediately before resource creation. This catches errors early without blocking template-based flexibility.
 
-**Just-in-time template rendering.** Templates are rendered immediately before each resource creation, using values from already-completed resources in the same environment. The `TemplateContext` is populated incrementally after each successful resource creation. This prevents forward references: a resource can only reference resources in earlier execution phases.
+**Just-in-time template rendering.** Templates are rendered immediately before each resource creation, using values from already-completed resources in the same environment. The `TemplateContext` is populated incrementally after each successful resource creation. Every referenced resource is a need, so its values exist before the template renders.
 
 **Resource prefix isolation.** `SHA256(testID)[:6]` prefixes resource names and `CRC32(testID) % 200 + 20` derives subnet octets. This prevents name and network collisions when multiple test environments run in parallel. Deterministic derivation from testID ensures the same test always produces the same prefix.
 

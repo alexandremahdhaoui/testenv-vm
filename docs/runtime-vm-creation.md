@@ -139,9 +139,9 @@ The VM state is updated to "destroyed" and the provider is called to remove the 
 
 Runtime VMs are tracked in the environment state and cleaned up automatically:
 
-1. Runtime VMs are appended to the ExecutionPlan as new phases
-2. During `Delete()`, resources are destroyed in reverse phase order
-3. Runtime VMs (later phases) are deleted before setup VMs (earlier phases)
+1. A runtime VM stands in the record with its needs before the provider starts it
+2. `Delete()` deletes a resource when every resource that needs it is deleted
+3. A runtime VM is therefore deleted before its network and before every VM that its spec names in a template
 
 This ensures proper cleanup even if the test crashes or is interrupted.
 
@@ -163,4 +163,4 @@ for i := 0; i < 3; i++ {
 wg.Wait()
 ```
 
-Concurrent CreateVM calls are serialized internally. For maximum parallelism, consider creating VMs sequentially but running operations on them concurrently.
+The VMs start at the same time when the provider declares `concurrentRequests`, as the libvirt provider does. Any other provider gets one request at a time.
