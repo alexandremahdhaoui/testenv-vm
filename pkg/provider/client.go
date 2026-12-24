@@ -232,10 +232,6 @@ func (c *Client) callSync(method string, params any, result any) error {
 	return nil
 }
 
-func (c *Client) call(ctx context.Context, method string, params any, result any) error {
-	return c.exchange(ctx, context.Background(), method, params, result)
-}
-
 func (c *Client) exchange(answerCtx, workCtx context.Context, method string, params any, result any) error {
 	id := int(c.requestID.Add(1))
 

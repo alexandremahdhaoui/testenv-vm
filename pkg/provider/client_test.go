@@ -242,7 +242,7 @@ func TestCallWithValidResponse(t *testing.T) {
 	}()
 
 	var result map[string]string
-	err := client.call(context.Background(), "test_method", nil, &result)
+	err := client.exchange(context.Background(), context.Background(), "test_method", nil, &result)
 	if err != nil {
 		t.Fatalf("call() returned error: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestCallWithErrorResponse(t *testing.T) {
 		}
 	}()
 
-	err := client.call(context.Background(), "test_method", nil, nil)
+	err := client.exchange(context.Background(), context.Background(), "test_method", nil, nil)
 	if err == nil {
 		t.Fatal("expected error from call()")
 	}
@@ -344,7 +344,7 @@ func TestCallConcurrentAccess(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			err := client.call(context.Background(), "test_method", nil, nil)
+			err := client.exchange(context.Background(), context.Background(), "test_method", nil, nil)
 			if err != nil {
 				errs <- err
 			}
@@ -501,7 +501,7 @@ func TestCallWithParams(t *testing.T) {
 		Value: 42,
 	}
 
-	err := client.call(context.Background(), "test_method", params, nil)
+	err := client.exchange(context.Background(), context.Background(), "test_method", params, nil)
 	if err != nil {
 		t.Fatalf("call() returned error: %v", err)
 	}
@@ -621,7 +621,7 @@ func TestResponseRouterEOF(t *testing.T) {
 	// Start a call that will never get a response
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- client.call(context.Background(), "test_method", nil, nil)
+		errCh <- client.exchange(context.Background(), context.Background(), "test_method", nil, nil)
 	}()
 
 	// Give time for the call to register in pending
@@ -694,7 +694,7 @@ func TestResponseRouterOrphanedResponse(t *testing.T) {
 	}()
 
 	var result map[string]string
-	err := client.call(context.Background(), "test_method", nil, &result)
+	err := client.exchange(context.Background(), context.Background(), "test_method", nil, &result)
 	if err != nil {
 		t.Fatalf("call() after orphaned response returned error: %v", err)
 	}
@@ -727,7 +727,7 @@ func TestCallContextCancellation(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- client.call(ctx, "test_method", nil, nil)
+		errCh <- client.exchange(ctx, context.Background(), "test_method", nil, nil)
 	}()
 
 	// Give time for the call to register
