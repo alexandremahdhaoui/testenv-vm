@@ -22,10 +22,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -57,8 +60,8 @@ func serveFaultyStub(dir string) error {
 	} {
 		server.AddTool(
 			&mcp.Tool{Name: tool, InputSchema: map[string]any{"type": "object"}},
-			func(_ context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				answer, err := faultyStubAnswer(provider, dir, tool, request.Params.Arguments)
+			func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				answer, err := faultyStubAnswer(ctx, provider, dir, tool, request.Params.Arguments)
 				if err != nil {
 					return nil, err
 				}
@@ -73,7 +76,39 @@ func serveFaultyStub(dir string) error {
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-func faultyStubAnswer(provider *stub.Provider, dir, tool string, arguments json.RawMessage) (*providerv1.OperationResult, error) {
+var faultyStubOperations atomic.Int64
+
+func waitAsTold(ctx context.Context, dir, tool, name string) bool {
+	told, err := os.ReadFile(filepath.Join(dir, "wait."+tool+"."+name))
+	if err != nil {
+		told, err = os.ReadFile(filepath.Join(dir, "wait."+tool))
+	}
+	if err != nil {
+		return true
+	}
+	duration, err := time.ParseDuration(string(told))
+	if err != nil {
+		panic(err)
+	}
+	if fileExists(filepath.Join(dir, "deaf")) {
+		ctx = context.Background()
+	}
+	select {
+	case <-time.After(duration):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func killEngineAsTold(dir string, operation int64, moment string) {
+	told, err := os.ReadFile(filepath.Join(dir, "crash"))
+	if err == nil && string(told) == fmt.Sprintf("%s operation %d", moment, operation) {
+		_ = syscall.Kill(os.Getppid(), syscall.SIGKILL)
+	}
+}
+
+func faultyStubAnswer(ctx context.Context, provider *stub.Provider, dir, tool string, arguments json.RawMessage) (*providerv1.OperationResult, error) {
 	var named struct {
 		Name string `json:"name"`
 	}
@@ -86,6 +121,19 @@ func faultyStubAnswer(provider *stub.Provider, dir, tool string, arguments json.
 		if err := appendLine(filepath.Join(dir, "calls"), tool+" "+named.Name); err != nil {
 			return nil, err
 		}
+		trace := filepath.Join(dir, "trace")
+		if err := appendLine(trace, "begin "+tool+" "+named.Name); err != nil {
+			return nil, err
+		}
+		operation := faultyStubOperations.Add(1)
+		killEngineAsTold(dir, operation, "before")
+		defer func() {
+			_ = appendLine(trace, "end "+tool+" "+named.Name)
+			killEngineAsTold(dir, operation, "after")
+		}()
+	}
+	if !waitAsTold(ctx, dir, tool, named.Name) {
+		return providerv1.ErrorResult(providerv1.NewProviderError("the stub stopped "+tool, true)), nil
 	}
 	for fileExists(filepath.Join(dir, "hang."+tool)) {
 		time.Sleep(5 * time.Millisecond)
@@ -96,7 +144,11 @@ func faultyStubAnswer(provider *stub.Provider, dir, tool string, arguments json.
 
 	switch tool {
 	case "provider_capabilities":
-		return providerv1.SuccessResult(provider.Capabilities()), nil
+		capabilities := provider.Capabilities()
+		if fileExists(filepath.Join(dir, "silent-on-concurrency")) {
+			capabilities.ConcurrentRequests = false
+		}
+		return providerv1.SuccessResult(capabilities), nil
 	case "key_create":
 		var request providerv1.KeyCreateRequest
 		if err := json.Unmarshal(arguments, &request); err != nil {
@@ -204,6 +256,63 @@ func (s *faultyStub) calls(tool string) []string {
 	return names
 }
 
+func (s *faultyStub) tell(order, content string) {
+	s.t.Helper()
+	if err := os.WriteFile(filepath.Join(s.dir, order), []byte(content), 0o600); err != nil {
+		s.t.Fatalf("telling the stub %s: %v", order, err)
+	}
+}
+
+func (s *faultyStub) trace() []string {
+	s.t.Helper()
+	data, err := os.ReadFile(filepath.Join(s.dir, "trace"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.t.Fatalf("reading the trace: %v", err)
+	}
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func (s *faultyStub) position(event, tool, name string) int {
+	s.t.Helper()
+	line := event + " " + tool + " " + shortHash("env") + "-" + name
+	position := slices.Index(s.trace(), line)
+	if position < 0 {
+		s.t.Fatalf("the trace holds no %q: %v", line, s.trace())
+	}
+	return position
+}
+
+func (s *faultyStub) mostAtOnce(tool string) int {
+	s.t.Helper()
+	running, most := 0, 0
+	for _, line := range s.trace() {
+		if strings.HasPrefix(line, "begin "+tool+" ") {
+			running++
+		}
+		if strings.HasPrefix(line, "end "+tool+" ") {
+			running--
+		}
+		most = max(most, running)
+	}
+	return most
+}
+
+func (s *faultyStub) leftResources() []string {
+	s.t.Helper()
+	left := map[string]bool{}
+	for _, line := range s.trace() {
+		event, operation, _ := strings.Cut(line, " ")
+		tool, name, _ := strings.Cut(operation, " ")
+		if kind, creates := strings.CutSuffix(tool, "_create"); creates && event == "begin" {
+			left[kind+"/"+name] = true
+		}
+		if kind, deletes := strings.CutSuffix(tool, "_delete"); deletes && event == "end" {
+			delete(left, kind+"/"+name)
+		}
+	}
+	return slices.Sorted(maps.Keys(left))
+}
+
 func (s *faultyStub) vmRequest(name string) providerv1.VMCreateRequest {
 	s.t.Helper()
 	data, err := os.ReadFile(filepath.Join(s.dir, "request."+name))
@@ -283,7 +392,7 @@ func runningVMs(t *testing.T, o *Orchestrator) []string {
 
 func listed(t *testing.T, o *Orchestrator, tool, key string) []string {
 	t.Helper()
-	result, err := o.manager.Call("stub", tool, map[string]any{})
+	result, err := o.manager.Call(context.Background(), "stub", tool, map[string]any{})
 	if err != nil {
 		t.Fatalf("calling %s: %v", tool, err)
 	}

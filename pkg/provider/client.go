@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package provider implements MCP client communication with provider processes.
 package provider
 
 import (
@@ -30,10 +29,8 @@ import (
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
-// Default timeout for MCP operations.
 const DefaultTimeout = 30 * time.Second
 
-// jsonrpcRequest represents a JSON-RPC 2.0 request.
 type jsonrpcRequest struct {
 	JSONRPC string         `json:"jsonrpc"`
 	ID      int            `json:"id"`
@@ -41,7 +38,6 @@ type jsonrpcRequest struct {
 	Params  map[string]any `json:"params,omitempty"`
 }
 
-// jsonrpcResponse represents a JSON-RPC 2.0 response.
 type jsonrpcResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      int             `json:"id"`
@@ -49,58 +45,52 @@ type jsonrpcResponse struct {
 	Error   *jsonrpcError   `json:"error,omitempty"`
 }
 
-// jsonrpcError represents a JSON-RPC 2.0 error.
 type jsonrpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Data    any    `json:"data,omitempty"`
 }
 
-// mcpInitializeParams are the parameters for the initialize request.
 type mcpInitializeParams struct {
-	ProtocolVersion string             `json:"protocolVersion"`
-	ClientInfo      mcpImplementation  `json:"clientInfo"`
-	Capabilities    mcpCapabilities    `json:"capabilities"`
+	ProtocolVersion string            `json:"protocolVersion"`
+	ClientInfo      mcpImplementation `json:"clientInfo"`
+	Capabilities    mcpCapabilities   `json:"capabilities"`
 }
 
-// mcpImplementation describes a client or server implementation.
 type mcpImplementation struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 }
 
-// mcpCapabilities describes client capabilities.
-type mcpCapabilities struct {
-	// Empty for now - we don't need any special capabilities
-}
+type mcpCapabilities struct{}
 
-// mcpInitializeResult is the response from initialize.
 type mcpInitializeResult struct {
 	ProtocolVersion string            `json:"protocolVersion"`
 	ServerInfo      mcpImplementation `json:"serverInfo"`
 	Capabilities    any               `json:"capabilities"`
 }
 
-// mcpToolCallParams are the parameters for a tools/call request.
 type mcpToolCallParams struct {
 	Name      string         `json:"name"`
 	Arguments map[string]any `json:"arguments,omitempty"`
 }
 
-// mcpToolCallResult is the response from tools/call.
+type mcpCancelledParams struct {
+	RequestID int    `json:"requestId"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 type mcpToolCallResult struct {
 	Content []mcpContent `json:"content"`
 	IsError bool         `json:"isError,omitempty"`
 	Meta    any          `json:"_meta,omitempty"`
 }
 
-// mcpContent represents content in a tool call result.
 type mcpContent struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`
 }
 
-// Client is an MCP client wrapper for provider communication.
 type Client struct {
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
@@ -110,20 +100,17 @@ type Client struct {
 
 	requestID   atomic.Int64
 	initialized bool
-	writeMu     sync.Mutex // Serializes request writes to stdin
+	writeMu     sync.Mutex
 
-	pending   map[int]chan jsonrpcResponse // Response routing table
-	pendingMu sync.Mutex                  // Protects pending map
+	pending   map[int]chan jsonrpcResponse
+	pendingMu sync.Mutex
 
-	routerDone chan struct{} // Signals responseRouter exit
-	routerErr  error         // Error from responseRouter
+	routerDone chan struct{}
+	routerErr  error
 
 	timeout time.Duration
 }
 
-// NewClient creates a new MCP client from a command.
-// The command should be set up but not started yet.
-// NewClient will start the process and perform the MCP initialization handshake.
 func NewClient(cmd *exec.Cmd) (*Client, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -153,30 +140,23 @@ func NewClient(cmd *exec.Cmd) (*Client, error) {
 		routerDone: make(chan struct{}),
 	}
 
-	// Perform MCP initialization handshake (before router starts, reads response directly)
 	if err := client.initialize(); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("MCP initialization failed: %w", err)
 	}
 
-	// Start the response router goroutine after initialization
 	go client.responseRouter()
 
 	return client, nil
 }
 
-// SetTimeout sets the timeout for MCP operations.
 func (c *Client) SetTimeout(timeout time.Duration) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
 	c.timeout = timeout
 }
 
-// initialize performs the MCP initialization handshake.
-// This runs before the responseRouter goroutine starts, so it reads
-// from the scanner directly (synchronous single-threaded path).
 func (c *Client) initialize() error {
-	// Send initialize request
 	params := mcpInitializeParams{
 		ProtocolVersion: "2024-11-05",
 		ClientInfo: mcpImplementation{
@@ -191,7 +171,6 @@ func (c *Client) initialize() error {
 		return fmt.Errorf("initialize request failed: %w", err)
 	}
 
-	// Send initialized notification (no response expected)
 	if err := c.notify("notifications/initialized", nil); err != nil {
 		return fmt.Errorf("initialized notification failed: %w", err)
 	}
@@ -200,8 +179,6 @@ func (c *Client) initialize() error {
 	return nil
 }
 
-// callSync sends a JSON-RPC request and reads the response synchronously.
-// Used only during initialization before the responseRouter goroutine starts.
 func (c *Client) callSync(method string, params any, result any) error {
 	id := int(c.requestID.Add(1))
 
@@ -253,10 +230,11 @@ func (c *Client) callSync(method string, params any, result any) error {
 	return nil
 }
 
-// call sends a JSON-RPC request and waits for the response via the responseRouter.
-// Multiple goroutines can call this concurrently; writes are serialized by writeMu
-// and responses are routed back by ID.
 func (c *Client) call(ctx context.Context, method string, params any, result any) error {
+	return c.exchange(ctx, context.Background(), method, params, result)
+}
+
+func (c *Client) exchange(answerCtx, workCtx context.Context, method string, params any, result any) error {
 	id := int(c.requestID.Add(1))
 
 	paramsMap, err := toParamsMap(params)
@@ -271,20 +249,17 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 		Params:  paramsMap,
 	}
 
-	// Register a response channel in the pending map.
 	responseCh := make(chan jsonrpcResponse, 1)
 	c.pendingMu.Lock()
 	c.pending[id] = responseCh
 	c.pendingMu.Unlock()
 
-	// Deregister from pending map on any exit path.
 	defer func() {
 		c.pendingMu.Lock()
 		delete(c.pending, id)
 		c.pendingMu.Unlock()
 	}()
 
-	// Acquire writeMu only for the encode operation.
 	c.writeMu.Lock()
 	encodeErr := c.encoder.Encode(req)
 	c.writeMu.Unlock()
@@ -292,7 +267,8 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 		return fmt.Errorf("failed to send request: %w", encodeErr)
 	}
 
-	// Wait for response, router exit, or context cancellation.
+	defer context.AfterFunc(workCtx, func() { c.askToStop(id, workCtx) })()
+
 	select {
 	case resp := <-responseCh:
 		if resp.Error != nil {
@@ -309,12 +285,18 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 			return c.routerErr
 		}
 		return fmt.Errorf("response router exited unexpectedly")
-	case <-ctx.Done():
-		return ctx.Err()
+	case <-answerCtx.Done():
+		return answerCtx.Err()
 	}
 }
 
-// toParamsMap converts any params value to map[string]any for JSON-RPC.
+func (c *Client) askToStop(requestID int, workCtx context.Context) {
+	params := mcpCancelledParams{RequestID: requestID, Reason: context.Cause(workCtx).Error()}
+	if err := c.notify("notifications/cancelled", params); err != nil {
+		log.Printf("warning: asking the provider to stop request %d: %v", requestID, err)
+	}
+}
+
 func toParamsMap(params any) (map[string]any, error) {
 	if params == nil {
 		return nil, nil
@@ -330,8 +312,6 @@ func toParamsMap(params any) (map[string]any, error) {
 	return paramsMap, nil
 }
 
-// responseRouter reads responses from the provider process and routes them
-// to the appropriate pending caller by request ID.
 func (c *Client) responseRouter() {
 	defer close(c.routerDone)
 
@@ -360,7 +340,6 @@ func (c *Client) responseRouter() {
 		ch <- resp
 	}
 
-	// Scanner stopped: set error and exit (routerDone is closed by defer).
 	if err := c.scanner.Err(); err != nil {
 		c.routerErr = fmt.Errorf("response router: scanner error: %w", err)
 	} else {
@@ -368,7 +347,6 @@ func (c *Client) responseRouter() {
 	}
 }
 
-// notify sends a JSON-RPC notification (no response expected).
 func (c *Client) notify(method string, params any) error {
 	paramsMap, err := toParamsMap(params)
 	if err != nil {
@@ -395,40 +373,33 @@ func (c *Client) notify(method string, params any) error {
 	return nil
 }
 
-// Call invokes an MCP tool and returns the operation result.
 func (c *Client) Call(tool string, input any) (*providerv1.OperationResult, error) {
 	return c.CallWithContext(context.Background(), tool, input)
 }
 
-// CallWithContext invokes an MCP tool with a context for cancellation/timeout.
 func (c *Client) CallWithContext(ctx context.Context, tool string, input any) (*providerv1.OperationResult, error) {
+	return c.callTool(ctx, context.Background(), tool, input)
+}
+
+func (c *Client) CallUntilAnswered(ctx context.Context, tool string, input any) (*providerv1.OperationResult, error) {
+	return c.callTool(context.WithoutCancel(ctx), ctx, tool, input)
+}
+
+func (c *Client) callTool(answerCtx, workCtx context.Context, tool string, input any) (*providerv1.OperationResult, error) {
 	if !c.initialized {
 		return nil, fmt.Errorf("client not initialized")
 	}
 
-	// Convert input to map[string]any
-	var args map[string]any
-	if input != nil {
-		data, err := json.Marshal(input)
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal input: %w", err)
-		}
-		if err := json.Unmarshal(data, &args); err != nil {
-			return nil, fmt.Errorf("failed to convert input to map: %w", err)
-		}
-	}
-
-	params := mcpToolCallParams{
-		Name:      tool,
-		Arguments: args,
+	args, err := toParamsMap(input)
+	if err != nil {
+		return nil, fmt.Errorf("reading the input of %s: %w", tool, err)
 	}
 
 	var result mcpToolCallResult
-	if err := c.call(ctx, "tools/call", params, &result); err != nil {
+	if err := c.exchange(answerCtx, workCtx, "tools/call", mcpToolCallParams{Name: tool, Arguments: args}, &result); err != nil {
 		return nil, err
 	}
 
-	// Check if the tool call returned an error
 	if result.IsError {
 		errMsg := "unknown error"
 		if len(result.Content) > 0 {
@@ -437,22 +408,18 @@ func (c *Client) CallWithContext(ctx context.Context, tool string, input any) (*
 		return providerv1.ErrorResult(providerv1.NewProviderError(errMsg, false)), nil
 	}
 
-	// Parse the result content as OperationResult
-	// Providers return OperationResult as JSON in the text content
 	if len(result.Content) == 0 {
 		return providerv1.ErrorResult(providerv1.NewProviderError("empty response from provider", false)), nil
 	}
 
 	var opResult providerv1.OperationResult
 	if err := json.Unmarshal([]byte(result.Content[0].Text), &opResult); err != nil {
-		// If the content is not a valid OperationResult, wrap it
 		return providerv1.SuccessResult(result.Content[0].Text), nil
 	}
 
 	return &opResult, nil
 }
 
-// Capabilities retrieves the provider's capabilities.
 func (c *Client) Capabilities() (*providerv1.CapabilitiesResponse, error) {
 	result, err := c.Call("provider_capabilities", nil)
 	if err != nil {
@@ -463,7 +430,6 @@ func (c *Client) Capabilities() (*providerv1.CapabilitiesResponse, error) {
 		return nil, fmt.Errorf("capabilities call failed: %s", result.Error.Message)
 	}
 
-	// The resource field should contain the capabilities
 	data, err := json.Marshal(result.Resource)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal capabilities: %w", err)
@@ -477,45 +443,34 @@ func (c *Client) Capabilities() (*providerv1.CapabilitiesResponse, error) {
 	return &caps, nil
 }
 
-// Close terminates the provider process and cleans up resources.
 func (c *Client) Close() error {
 	var errs []error
 
-	// Close stdin to signal the process to exit.
-	// This causes the provider to EOF, which in turn causes the scanner
-	// in responseRouter to return false, closing routerDone.
 	if c.stdin != nil {
 		if err := c.stdin.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close stdin: %w", err))
 		}
 	}
 
-	// Wait for the responseRouter to exit (with timeout).
-	// The router is only started after successful initialization.
 	if c.routerDone != nil && c.initialized {
 		select {
 		case <-c.routerDone:
-			// Router exited cleanly
 		case <-time.After(5 * time.Second):
-			// Router did not exit in time; force-kill the process below
 			if c.cmd != nil && c.cmd.Process != nil {
 				if err := c.cmd.Process.Kill(); err != nil {
 					errs = append(errs, fmt.Errorf("failed to kill process: %w", err))
 				}
 			}
-			// Wait again for routerDone after kill
 			<-c.routerDone
 		}
 	}
 
-	// Close stdout
 	if c.stdout != nil {
 		if err := c.stdout.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close stdout: %w", err))
 		}
 	}
 
-	// Wait for the process to exit
 	if c.cmd != nil && c.cmd.Process != nil {
 		done := make(chan error, 1)
 		go func() {
@@ -524,9 +479,7 @@ func (c *Client) Close() error {
 
 		select {
 		case <-done:
-			// Process exited cleanly
 		case <-time.After(5 * time.Second):
-			// Force kill if it doesn't exit in time
 			if err := c.cmd.Process.Kill(); err != nil {
 				errs = append(errs, fmt.Errorf("failed to kill process: %w", err))
 			}
@@ -539,11 +492,9 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// IsRunning checks if the provider process is still running.
 func (c *Client) IsRunning() bool {
 	if c.cmd == nil || c.cmd.Process == nil {
 		return false
 	}
-	// ProcessState is nil if the process hasn't exited
 	return c.cmd.ProcessState == nil
 }

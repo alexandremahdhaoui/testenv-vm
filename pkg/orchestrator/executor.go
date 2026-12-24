@@ -304,7 +304,7 @@ func (e *Executor) createResource(
 		return fmt.Errorf("recording %s/%s before its provider creates it: %w", ref.Kind, ref.Name, err)
 	}
 
-	result, err := e.manager.Call(providerName, tool, request)
+	result, err := e.manager.Call(ctx, providerName, tool, request)
 	if err != nil {
 		e.mu.Lock()
 		e.updateResourceState(envState, ref, providerName, v1.StatusFailed, nil, err.Error())
@@ -379,7 +379,7 @@ func (e *Executor) deleteResource(
 		Name: prefixedName(isoConfig, ref.Name),
 	}
 
-	result, err := e.manager.Call(providerName, tool, request)
+	result, err := e.manager.Call(ctx, providerName, tool, request)
 	if err != nil {
 		return fmt.Errorf("provider call failed: %w", err)
 	}

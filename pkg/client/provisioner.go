@@ -314,7 +314,7 @@ func (rp *RuntimeProvisioner) CreateVM(ctx context.Context, name string, vmSpec 
 		ProviderSpec:  nil,
 	}
 
-	result, err := rp.manager.Call(rp.defaultProv, "vm_create", request)
+	result, err := rp.manager.Call(ctx, rp.defaultProv, "vm_create", request)
 
 	rp.mu.Lock()
 	defer rp.mu.Unlock()
@@ -463,7 +463,7 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 		providerName = rp.defaultProv
 	}
 
-	deleteErr := rp.deleteFromProvider(providerName, name)
+	deleteErr := rp.deleteFromProvider(ctx, providerName, name)
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	resourceState.Status = v1.StatusDestroyed
@@ -481,8 +481,8 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 	return nil
 }
 
-func (rp *RuntimeProvisioner) deleteFromProvider(providerName, name string) error {
-	result, err := rp.manager.Call(providerName, "vm_delete", &providerv1.DeleteRequest{
+func (rp *RuntimeProvisioner) deleteFromProvider(ctx context.Context, providerName, name string) error {
+	result, err := rp.manager.Call(ctx, providerName, "vm_delete", &providerv1.DeleteRequest{
 		Name: ProviderResourceName(rp.namePrefix, name),
 	})
 	if err != nil {

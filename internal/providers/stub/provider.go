@@ -12,9 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package stub provides a stub provider that simulates real provider behavior
-// for E2E testing without real infrastructure. This provider stores resources
-// in memory and returns mock values.
 package stub
 
 import (
@@ -25,7 +22,6 @@ import (
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
-// Provider is a stub provider that stores resources in memory for testing.
 type Provider struct {
 	mu       sync.RWMutex
 	keys     map[string]*providerv1.KeyState
@@ -34,7 +30,6 @@ type Provider struct {
 	version  string
 }
 
-// NewProvider creates a new stub provider with initialized maps.
 func NewProvider() *Provider {
 	return &Provider{
 		keys:     make(map[string]*providerv1.KeyState),
@@ -43,12 +38,10 @@ func NewProvider() *Provider {
 	}
 }
 
-// SetVersion sets the provider version for capabilities reporting.
 func (p *Provider) SetVersion(version string) {
 	p.version = version
 }
 
-// Version returns the provider version.
 func (p *Provider) Version() string {
 	if p.version == "" {
 		return "dev"
@@ -56,11 +49,11 @@ func (p *Provider) Version() string {
 	return p.version
 }
 
-// Capabilities returns the capabilities of the stub provider.
 func (p *Provider) Capabilities() *providerv1.CapabilitiesResponse {
 	return &providerv1.CapabilitiesResponse{
-		ProviderName: "stub",
-		Version:      p.Version(),
+		ProviderName:       "stub",
+		Version:            p.Version(),
+		ConcurrentRequests: true,
 		Resources: []providerv1.ResourceCapability{
 			{Kind: "key", Operations: []string{"create", "get", "list", "delete"}},
 			{Kind: "network", Operations: []string{"create", "get", "list", "delete"}},
@@ -69,7 +62,6 @@ func (p *Provider) Capabilities() *providerv1.CapabilitiesResponse {
 	}
 }
 
-// KeyCreate creates a mock key and stores it in memory.
 func (p *Provider) KeyCreate(req *providerv1.KeyCreateRequest) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -97,7 +89,6 @@ func (p *Provider) KeyCreate(req *providerv1.KeyCreateRequest) *providerv1.Opera
 	return providerv1.SuccessResult(state)
 }
 
-// KeyGet retrieves a key by name.
 func (p *Provider) KeyGet(name string) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -110,7 +101,6 @@ func (p *Provider) KeyGet(name string) *providerv1.OperationResult {
 	return providerv1.SuccessResult(key)
 }
 
-// KeyList lists all keys, optionally filtered.
 func (p *Provider) KeyList(filter map[string]any) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -123,7 +113,6 @@ func (p *Provider) KeyList(filter map[string]any) *providerv1.OperationResult {
 	return providerv1.SuccessResult(keys)
 }
 
-// KeyDelete deletes a key by name.
 func (p *Provider) KeyDelete(name string) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -136,7 +125,6 @@ func (p *Provider) KeyDelete(name string) *providerv1.OperationResult {
 	return providerv1.SuccessResult(nil)
 }
 
-// NetworkCreate creates a mock network and stores it in memory.
 func (p *Provider) NetworkCreate(req *providerv1.NetworkCreateRequest) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -149,27 +137,25 @@ func (p *Provider) NetworkCreate(req *providerv1.NetworkCreateRequest) *provider
 	if kind == "" {
 		kind = "bridge"
 	}
+	cidr := req.Spec.CIDR
+	if cidr == "" {
+		cidr = "192.168.100.0/24"
+	}
 
 	state := &providerv1.NetworkState{
 		Name:          req.Name,
 		Kind:          kind,
 		Status:        "ready",
 		IP:            "192.168.100.1",
-		CIDR:          req.Spec.CIDR,
+		CIDR:          cidr,
 		InterfaceName: fmt.Sprintf("stub-br-%s", req.Name),
 		UUID:          fmt.Sprintf("stub-net-%s", req.Name),
-	}
-
-	// Use CIDR from spec if provided
-	if state.CIDR == "" {
-		state.CIDR = "192.168.100.0/24"
 	}
 
 	p.networks[req.Name] = state
 	return providerv1.SuccessResult(state)
 }
 
-// NetworkGet retrieves a network by name.
 func (p *Provider) NetworkGet(name string) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -182,7 +168,6 @@ func (p *Provider) NetworkGet(name string) *providerv1.OperationResult {
 	return providerv1.SuccessResult(network)
 }
 
-// NetworkList lists all networks, optionally filtered.
 func (p *Provider) NetworkList(filter map[string]any) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -195,7 +180,6 @@ func (p *Provider) NetworkList(filter map[string]any) *providerv1.OperationResul
 	return providerv1.SuccessResult(networks)
 }
 
-// NetworkDelete deletes a network by name.
 func (p *Provider) NetworkDelete(name string) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -208,7 +192,6 @@ func (p *Provider) NetworkDelete(name string) *providerv1.OperationResult {
 	return providerv1.SuccessResult(nil)
 }
 
-// VMCreate creates a mock VM and stores it in memory.
 func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -231,7 +214,6 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 	return providerv1.SuccessResult(state)
 }
 
-// VMGet retrieves a VM by name.
 func (p *Provider) VMGet(name string) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -244,7 +226,6 @@ func (p *Provider) VMGet(name string) *providerv1.OperationResult {
 	return providerv1.SuccessResult(vm)
 }
 
-// VMList lists all VMs, optionally filtered.
 func (p *Provider) VMList(filter map[string]any) *providerv1.OperationResult {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -257,7 +238,6 @@ func (p *Provider) VMList(filter map[string]any) *providerv1.OperationResult {
 	return providerv1.SuccessResult(vms)
 }
 
-// VMDelete deletes a VM by name.
 func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
