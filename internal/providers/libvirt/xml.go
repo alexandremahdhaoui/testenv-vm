@@ -266,6 +266,7 @@ const domainTemplate = `<domain type='kvm'>
         </console>
         <video>
             <model type='vga'/>
+            <address type='pci' domain='0x0000' bus='0x00' slot='0x1e' function='0x0'/>
         </video>
     </devices>
 </domain>`

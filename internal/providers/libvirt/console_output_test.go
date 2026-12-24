@@ -38,6 +38,17 @@ func TestGenerateDomainXMLLogsTheSerialConsoleToTheDeclaredFile(t *testing.T) {
 	}
 }
 
+func TestTheScreenLeavesTheFirstFreePCISlotToTheNetworkInterface(t *testing.T) {
+	xml, err := generateDomainXML(DomainConfig{Name: "box", DiskPath: "/disks/box.qcow2", ConsoleOutput: "/console/box.log"})
+	if err != nil {
+		t.Fatalf("generateDomainXML() unexpected error: %v", err)
+	}
+	screen := xml[strings.Index(xml, "<video>"):]
+	if !strings.Contains(screen, "slot='0x1e'") {
+		t.Errorf("the screen has no slot of its own, so the guest calls its interface ens3 and not ens2\n%s", screen)
+	}
+}
+
 func TestGenerateDomainXMLGivesEveryVMAVGAScreenWithNoGraphicsListener(t *testing.T) {
 	xml, err := generateDomainXML(DomainConfig{
 		Name:          "box",
@@ -47,7 +58,7 @@ func TestGenerateDomainXMLGivesEveryVMAVGAScreenWithNoGraphicsListener(t *testin
 	if err != nil {
 		t.Fatalf("generateDomainXML() unexpected error: %v", err)
 	}
-	want := "<video>\n            <model type='vga'/>\n        </video>"
+	want := "<video>\n            <model type='vga'/>\n"
 	if !strings.Contains(xml, want) {
 		t.Errorf("domain XML should contain %q\n%s", want, xml)
 	}
