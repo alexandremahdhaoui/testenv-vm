@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -197,12 +198,10 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 	}
 
 	if !result.Success {
+		var rollbackErrors []error
 		if o.config.CleanupOnFailure {
 			log.Printf("Execution failed, performing rollback")
-			rollbackErrors := o.executor.Rollback(ctx, envState, isoConfig)
-			if len(rollbackErrors) > 0 {
-				log.Printf("Rollback completed with %d errors", len(rollbackErrors))
-			}
+			rollbackErrors = o.executor.Rollback(ctx, envState, isoConfig)
 		}
 
 		envState.Status = v1.StatusFailed
@@ -214,6 +213,10 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		var errMsgs []string
 		for _, e := range result.Errors {
 			errMsgs = append(errMsgs, e.Error())
+		}
+		if len(rollbackErrors) > 0 {
+			return nil, fmt.Errorf("create failed: %v: the rollback left resources, their record stays in %s: %w",
+				errMsgs, o.config.StateDir, errors.Join(rollbackErrors...))
 		}
 		return nil, fmt.Errorf("create failed: %v", errMsgs)
 	}
@@ -260,12 +263,7 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 		return fmt.Errorf("failed to load state: %w", err)
 	}
 
-	envState.Status = v1.StatusDestroying
-	envState.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	if err := o.store.Save(envState); err != nil {
-		log.Printf("Failed to save destroying state: %v", err)
-	}
-
+	var startErrors []error
 	if envState.Spec != nil {
 		if envState.Spec.StateDir != "" && os.Getenv(StateDirVariable) == "" {
 			if err := os.Setenv(StateDirVariable, envState.Spec.StateDir); err != nil {
@@ -273,11 +271,11 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 			}
 		}
 		for _, providerCfg := range envState.Spec.Providers {
-			if _, exists := o.manager.GetInfo(providerCfg.Name); exists {
+			if info, exists := o.manager.GetInfo(providerCfg.Name); exists && info.Status == provider.StatusRunning {
 				continue
 			}
 			if err := o.manager.Start(providerCfg); err != nil {
-				log.Printf("Failed to start provider %q for deletion: %v", providerCfg.Name, err)
+				startErrors = append(startErrors, err)
 			}
 		}
 	}
@@ -289,17 +287,18 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 	isoConfig := newIsolationConfig(input.TestID, networks)
 
 	if err := o.executor.ExecuteDelete(ctx, envState, isoConfig); err != nil {
-		log.Printf("Delete completed with errors: %v", err)
-	}
-
-	if err := o.store.Delete(input.TestID); err != nil {
-		log.Printf("Failed to delete state file: %v", err)
+		return fmt.Errorf("deleting test environment %q, its record stays in %s: %w",
+			input.TestID, o.config.StateDir, errors.Join(append(startErrors, err)...))
 	}
 
 	if envState.ArtifactDir != "" {
 		if err := os.RemoveAll(envState.ArtifactDir); err != nil {
-			log.Printf("Failed to remove artifact directory %q: %v", envState.ArtifactDir, err)
+			return fmt.Errorf("removing the artifact directory of %q: %w", input.TestID, err)
 		}
+	}
+
+	if err := o.store.Delete(input.TestID); err != nil {
+		return fmt.Errorf("removing the record of %q: %w", input.TestID, err)
 	}
 
 	log.Printf("Test environment deleted: testID=%s", input.TestID)

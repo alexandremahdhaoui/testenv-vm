@@ -17,6 +17,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -114,51 +115,7 @@ func (e *Executor) ExecuteDelete(ctx context.Context, envState *v1.EnvironmentSt
 		return fmt.Errorf("state cannot be nil")
 	}
 
-	var phases [][]v1.ResourceRef
-	if envState.ExecutionPlan != nil {
-		for _, phase := range envState.ExecutionPlan.Phases {
-			phases = append(phases, phase.Resources)
-		}
-	}
-
-	for i, j := 0, len(phases)-1; i < j; i, j = i+1, j-1 {
-		phases[i], phases[j] = phases[j], phases[i]
-	}
-
-	var allErrors []error
-
-	for _, phase := range phases {
-		if len(phase) == 0 {
-			continue
-		}
-
-		var wg sync.WaitGroup
-		var mu sync.Mutex
-		var phaseErrors []error
-
-		for _, ref := range phase {
-			wg.Add(1)
-			go func(r v1.ResourceRef) {
-				defer wg.Done()
-
-				if err := e.deleteResource(ctx, r, envState, isoConfig); err != nil {
-					mu.Lock()
-					phaseErrors = append(phaseErrors, fmt.Errorf("failed to delete %s/%s: %w", r.Kind, r.Name, err))
-					mu.Unlock()
-				}
-			}(ref)
-		}
-
-		wg.Wait()
-
-		allErrors = append(allErrors, phaseErrors...)
-	}
-
-	if len(allErrors) > 0 {
-		return fmt.Errorf("delete completed with %d errors: %v", len(allErrors), allErrors)
-	}
-
-	return nil
+	return errors.Join(e.Rollback(ctx, envState, isoConfig)...)
 }
 
 func (e *Executor) executePhase(
@@ -172,7 +129,7 @@ func (e *Executor) executePhase(
 ) []error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var errors []error
+	var phaseErrors []error
 
 	for _, ref := range phase {
 		wg.Add(1)
@@ -181,14 +138,14 @@ func (e *Executor) executePhase(
 
 			if err := e.createResource(ctx, r, spec, templateCtx, envState, templatedFields, isoConfig); err != nil {
 				mu.Lock()
-				errors = append(errors, fmt.Errorf("failed to create %s/%s: %w", r.Kind, r.Name, err))
+				phaseErrors = append(phaseErrors, fmt.Errorf("failed to create %s/%s: %w", r.Kind, r.Name, err))
 				mu.Unlock()
 			}
 		}(ref)
 	}
 
 	wg.Wait()
-	return errors
+	return phaseErrors
 }
 
 func prefixedName(isoConfig *IsolationConfig, name string) string {
@@ -369,6 +326,14 @@ func (e *Executor) createResource(
 
 	if providerName == "" {
 		return fmt.Errorf("no provider specified for resource %s/%s and no default provider configured", ref.Kind, ref.Name)
+	}
+
+	e.mu.Lock()
+	e.updateResourceState(envState, ref, providerName, v1.StatusCreating, nil, "")
+	err := e.store.Save(envState)
+	e.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("recording %s/%s before its provider creates it: %w", ref.Kind, ref.Name, err)
 	}
 
 	result, err := e.manager.Call(providerName, tool, request)
