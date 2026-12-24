@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/alexandremahdhaoui/forge/pkg/engineframework"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
@@ -28,8 +27,7 @@ import (
 
 const (
 	defaultStateDir     = ".forge/testenv-vm/state"
-	metadataKeyPrefix   = "testenv-vm."
-	stateDirMetadataKey = metadataKeyPrefix + "stateDir"
+	stateDirMetadataKey = "testenv-vm.stateDir"
 )
 
 var stateDirOfTheCaller = os.Getenv(orchestrator.StateDirVariable)
@@ -54,19 +52,10 @@ func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerD
 	if err != nil {
 		return "", "", fmt.Errorf("resolving the state directory %q: %w", stateDirOfTheCaller, err)
 	}
-	if stateDirOfTheCaller == "" && namesResourcesOfThisEngine(input.Metadata) && !state.NewStore(recordDir).Exists(input.TestID) {
+	if record := state.NewStore(recordDir).RecordPath(input.TestID); !state.NewStore(recordDir).Exists(input.TestID) {
 		return "", "", fmt.Errorf(
-			"finding the record of test environment %q: an older testenv-vm created it, its metadata names no state directory and %s holds no record of it, so its machines may still run: set %s to the stateDir of forge.yaml and delete the environment again",
-			input.TestID, recordDir, orchestrator.StateDirVariable)
+			"finding the record of test environment %q: its metadata has no %s and %s does not exist, so its machines may still run: set %s to the stateDir of forge.yaml and delete the environment again, or remove its entry from the artifact store of forge when nothing of it runs",
+			input.TestID, stateDirMetadataKey, record, orchestrator.StateDirVariable)
 	}
 	return recordDir, stateDirOfTheCaller, nil
-}
-
-func namesResourcesOfThisEngine(metadata map[string]string) bool {
-	for key := range metadata {
-		if strings.HasPrefix(key, metadataKeyPrefix) {
-			return true
-		}
-	}
-	return false
 }

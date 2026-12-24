@@ -259,9 +259,33 @@ func TestDeleteRefusesAnOlderEnvironmentWhoseStateDirectoryNobodyNames(t *testin
 	}
 }
 
-func TestDeleteSucceedsWhenThisEngineCreatedNothing(t *testing.T) {
-	deleted := callEngineInNewProcess(t, engineCall{workDir: t.TempDir(), tool: "delete", args: deleteArgs(map[string]string{"testenv-kind.clusterName": "c"})})
-	if deleted.failed {
-		t.Errorf("delete failed: %s", deleted.message)
+func TestDeleteRefusesWhenNeitherTheMetadataNorARecordNamesTheEnvironment(t *testing.T) {
+	workDir := t.TempDir()
+	stateDir := filepath.Join(workDir, "declared")
+	created := createWithDeclaredStateDir(t, workDir, stateDir)
+
+	for name, call := range map[string]engineCall{
+		"a typo in TESTENV_VM_STATE_DIR": {stateDir: stateDir + "-typo", args: deleteArgs(metadataOfAnOlderEngine(created.metadata))},
+		"empty metadata":                 {args: deleteArgs(map[string]string{})},
+		"metadata of another engine":     {args: deleteArgs(map[string]string{"testenv-kind.clusterName": "c"})},
+	} {
+		call.workDir, call.tool = workDir, "delete"
+		if answer := callEngineInNewProcess(t, call); !answer.failed || !strings.Contains(answer.message, "TESTENV_VM_STATE_DIR") {
+			t.Errorf("%s: delete answered failed=%v %q, want a refusal that names TESTENV_VM_STATE_DIR", name, answer.failed, answer.message)
+		}
+	}
+	if records := recordedEnvironments(t, stateDir); len(records) != 1 {
+		t.Errorf("records = %v, want the one of the environment that still exists", records)
+	}
+}
+
+func TestASecondDeleteSucceedsWhenTheMetadataNamesTheStateDirectory(t *testing.T) {
+	workDir := t.TempDir()
+	created := createWithDeclaredStateDir(t, workDir, filepath.Join(workDir, "declared"))
+	for range 2 {
+		deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
+		if deleted.failed {
+			t.Fatalf("delete failed: %s", deleted.message)
+		}
 	}
 }
