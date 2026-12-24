@@ -149,10 +149,10 @@ func (e *Executor) executePhase(
 }
 
 func prefixedName(isoConfig *IsolationConfig, name string) string {
-	if isoConfig == nil || isoConfig.NamePrefix == "" {
+	if isoConfig == nil {
 		return name
 	}
-	return isoConfig.NamePrefix + "-" + name
+	return client.ProviderResourceName(isoConfig.NamePrefix, name)
 }
 
 func (e *Executor) createResource(

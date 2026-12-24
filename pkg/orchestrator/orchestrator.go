@@ -235,6 +235,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		EnvState:    envState,
 		TemplateCtx: templateCtx,
 		Spec:        testenvSpec,
+		NamePrefix:  isoConfig.NamePrefix,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create RuntimeProvisioner: %w", err)

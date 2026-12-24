@@ -17,6 +17,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,12 +38,20 @@ func ConsoleOutputPath(artifactDir, vmName string) string {
 	return filepath.Join(artifactDir, "console", vmName+".log")
 }
 
+func ProviderResourceName(prefix, name string) string {
+	if prefix == "" {
+		return name
+	}
+	return prefix + "-" + name
+}
+
 type RuntimeProvisioner struct {
 	manager     *provider.Manager
 	store       *state.Store
 	envState    *v1.EnvironmentState
 	templateCtx *spec.TemplateContext
 	defaultProv string
+	namePrefix  string
 	mu          sync.RWMutex
 }
 
@@ -52,6 +61,7 @@ type RuntimeProvisionerConfig struct {
 	EnvState    *v1.EnvironmentState
 	TemplateCtx *spec.TemplateContext
 	Spec        *v1.Spec
+	NamePrefix  string
 }
 
 func NewRuntimeProvisioner(cfg RuntimeProvisionerConfig) (*RuntimeProvisioner, error) {
@@ -91,6 +101,7 @@ func NewRuntimeProvisioner(cfg RuntimeProvisionerConfig) (*RuntimeProvisioner, e
 		envState:    cfg.EnvState,
 		templateCtx: cfg.TemplateCtx,
 		defaultProv: defaultProv,
+		namePrefix:  cfg.NamePrefix,
 	}, nil
 }
 
@@ -253,40 +264,52 @@ func convertVMSpec(spec v1.VMSpec) providerv1.VMSpec {
 	return result
 }
 
-func (rp *RuntimeProvisioner) CreateVM(ctx context.Context, name string, vmSpec v1.VMSpec) (*Client, error) {
+func (rp *RuntimeProvisioner) recordStartingVM(name string, vmSpec v1.VMSpec) (v1.VMSpec, error) {
 	rp.mu.Lock()
+	defer rp.mu.Unlock()
+
+	if _, exists := rp.envState.Resources.VMs[name]; exists {
+		return v1.VMSpec{}, fmt.Errorf("VM %q already exists", name)
+	}
+	renderedSpec, err := rp.renderVMSpec(vmSpec)
+	if err != nil {
+		return v1.VMSpec{}, err
+	}
+	if err := rp.validateRuntimeVM(name, renderedSpec, ""); err != nil {
+		return v1.VMSpec{}, err
+	}
+
 	if rp.envState.Resources.VMs == nil {
 		rp.envState.Resources.VMs = make(map[string]*v1.ResourceState)
-	}
-	if _, exists := rp.envState.Resources.VMs[name]; exists {
-		rp.mu.Unlock()
-		return nil, fmt.Errorf("CreateVM: VM %q already exists", name)
 	}
 	rp.envState.Resources.VMs[name] = &v1.ResourceState{
 		Provider:  rp.defaultProv,
 		Status:    v1.StatusCreating,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
-	rp.mu.Unlock()
+	if rp.envState.ExecutionPlan == nil {
+		rp.envState.ExecutionPlan = &v1.ExecutionPlan{}
+	}
+	rp.envState.ExecutionPlan.Phases = append(rp.envState.ExecutionPlan.Phases, v1.Phase{
+		Resources: []v1.ResourceRef{{Kind: "vm", Name: name, Provider: rp.defaultProv}},
+	})
+	if err := rp.store.Save(rp.envState); err != nil {
+		return v1.VMSpec{}, fmt.Errorf("recording VM %q before its provider creates it: %w", name, err)
+	}
+	return renderedSpec, nil
+}
 
-	renderedSpec, err := rp.renderVMSpec(vmSpec)
+func (rp *RuntimeProvisioner) CreateVM(ctx context.Context, name string, vmSpec v1.VMSpec) (*Client, error) {
+	renderedSpec, err := rp.recordStartingVM(name, vmSpec)
 	if err != nil {
-		rp.mu.Lock()
-		delete(rp.envState.Resources.VMs, name)
-		rp.mu.Unlock()
 		return nil, fmt.Errorf("CreateVM: %w", err)
 	}
 
-	if err := rp.validateRuntimeVM(name, renderedSpec, ""); err != nil {
-		rp.mu.Lock()
-		delete(rp.envState.Resources.VMs, name)
-		rp.mu.Unlock()
-		return nil, fmt.Errorf("CreateVM: %w", err)
-	}
-
+	providerSpec := convertVMSpec(renderedSpec)
+	providerSpec.Network = ProviderResourceName(rp.namePrefix, providerSpec.Network)
 	request := &providerv1.VMCreateRequest{
-		Name:          name,
-		Spec:          convertVMSpec(renderedSpec),
+		Name:          ProviderResourceName(rp.namePrefix, name),
+		Spec:          providerSpec,
 		ConsoleOutput: ConsoleOutputPath(rp.envState.ArtifactDir, name),
 		ProviderSpec:  nil,
 	}
@@ -366,19 +389,6 @@ func (rp *RuntimeProvisioner) CreateVM(ctx context.Context, name string, vmSpec 
 		UpdatedAt: now,
 	}
 
-	if rp.envState.ExecutionPlan == nil {
-		rp.envState.ExecutionPlan = &v1.ExecutionPlan{
-			Phases: []v1.Phase{},
-		}
-	}
-	rp.envState.ExecutionPlan.Phases = append(rp.envState.ExecutionPlan.Phases, v1.Phase{
-		Resources: []v1.ResourceRef{{
-			Kind:     "vm",
-			Name:     name,
-			Provider: rp.defaultProv,
-		}},
-	})
-
 	if rp.templateCtx.VMs == nil {
 		rp.templateCtx.VMs = make(map[string]spec.VMTemplateData)
 	}
@@ -453,27 +463,39 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 		providerName = rp.defaultProv
 	}
 
-	request := &providerv1.DeleteRequest{
-		Name: name,
-	}
-
-	_, err := rp.manager.Call(providerName, "vm_delete", request)
+	deleteErr := rp.deleteFromProvider(providerName, name)
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	resourceState.Status = v1.StatusDestroyed
+	resourceState.Error = ""
+	if deleteErr != nil {
+		resourceState.Status = v1.StatusFailed
+		resourceState.Error = deleteErr.Error()
+	}
 	resourceState.UpdatedAt = now
-
 	rp.envState.UpdatedAt = now
-	if saveErr := rp.store.Save(rp.envState); saveErr != nil {
-		if err != nil {
-			return fmt.Errorf("DeleteVM: provider call failed: %v; failed to save state: %w", err, saveErr)
-		}
-		return fmt.Errorf("DeleteVM: failed to save state: %w", saveErr)
-	}
 
-	if err != nil {
-		return fmt.Errorf("DeleteVM: provider call failed (state updated to destroyed): %w", err)
+	if err := errors.Join(deleteErr, rp.store.Save(rp.envState)); err != nil {
+		return fmt.Errorf("DeleteVM: deleting VM %q: %w", name, err)
 	}
-
 	return nil
+}
+
+func (rp *RuntimeProvisioner) deleteFromProvider(providerName, name string) error {
+	result, err := rp.manager.Call(providerName, "vm_delete", &providerv1.DeleteRequest{
+		Name: ProviderResourceName(rp.namePrefix, name),
+	})
+	if err != nil {
+		return fmt.Errorf("provider call failed: %w", err)
+	}
+	if result.Success {
+		return nil
+	}
+	if result.Error == nil {
+		return errors.New("provider returned an error without a description")
+	}
+	if result.Error.Code == providerv1.ErrCodeNotFound {
+		return nil
+	}
+	return fmt.Errorf("provider returned error: %s", result.Error.Message)
 }
