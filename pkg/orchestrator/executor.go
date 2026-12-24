@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
+	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/image"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/provider"
@@ -56,7 +56,7 @@ func NewExecutor(manager *provider.Manager, store *state.Store, imageMgr *image.
 func (e *Executor) ExecuteCreate(
 	ctx context.Context,
 	spec *v1.Spec,
-	plan [][]v1.ResourceRef,
+	plan *DAG,
 	templateCtx *specpkg.TemplateContext,
 	envState *v1.EnvironmentState,
 	templatedFields *specpkg.TemplatedFields,
@@ -75,31 +75,56 @@ func (e *Executor) ExecuteCreate(
 		State:   envState,
 	}
 
-	for phaseIdx, phase := range plan {
-		if len(phase) == 0 {
-			continue
-		}
-
-		phaseErrors := e.executePhase(ctx, phase, spec, templateCtx, envState, templatedFields, isoConfig)
-		if len(phaseErrors) > 0 {
-			result.Errors = append(result.Errors, phaseErrors...)
-			result.Success = false
-
-			for _, err := range phaseErrors {
-				envState.Errors = append(envState.Errors, errorRecord("create", err))
-			}
-
-			envState.Status = v1.StatusFailed
-			envState.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-			if saveErr := e.store.Save(envState); saveErr != nil {
-				result.Errors = append(result.Errors, fmt.Errorf("failed to save state after phase %d error: %w", phaseIdx, saveErr))
-			}
-
-			return result, nil
-		}
+	failures := e.createResources(ctx, plan, func(ctx context.Context, node *Node) error {
+		return e.createResource(ctx, node, spec, templateCtx, envState, templatedFields, isoConfig)
+	})
+	if len(failures) == 0 {
+		return result, nil
 	}
 
+	result.Errors = failures
+	result.Success = false
+	for _, err := range failures {
+		envState.Errors = append(envState.Errors, errorRecord("create", err))
+	}
+	envState.Status = v1.StatusFailed
+	envState.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if err := e.store.Save(envState); err != nil {
+		result.Errors = append(result.Errors, fmt.Errorf("saving the record of the failed create: %w", err))
+	}
 	return result, nil
+}
+
+func (e *Executor) createResources(ctx context.Context, plan *DAG, create func(context.Context, *Node) error) []error {
+	runCtx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var mu sync.Mutex
+	var failures []error
+
+	plan.logPlan()
+	plan.walk(runCtx, "create", func(ctx context.Context, node *Node) error {
+		err := create(ctx, node)
+		if err == nil {
+			return nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(failures) == 0 && runCtx.Err() != nil {
+			failures = append(failures, fmt.Errorf("the create was stopped: %w", context.Cause(runCtx)))
+		}
+		if len(failures) > 0 {
+			err = fmt.Errorf("stopped: %w", err)
+		}
+		failure := &resourceError{resource: node.Ref, action: "create", cause: err}
+		failures = append(failures, failure)
+		stop(failure)
+		return failure
+	})
+
+	if len(failures) == 0 && runCtx.Err() != nil {
+		failures = append(failures, fmt.Errorf("the create was stopped: %w", context.Cause(runCtx)))
+	}
+	return failures
 }
 
 func (e *Executor) ExecuteDelete(ctx context.Context, envState *v1.EnvironmentState, isoConfig *IsolationConfig) error {
@@ -108,36 +133,6 @@ func (e *Executor) ExecuteDelete(ctx context.Context, envState *v1.EnvironmentSt
 	}
 
 	return errors.Join(e.Rollback(ctx, envState, isoConfig)...)
-}
-
-func (e *Executor) executePhase(
-	ctx context.Context,
-	phase []v1.ResourceRef,
-	spec *v1.Spec,
-	templateCtx *specpkg.TemplateContext,
-	envState *v1.EnvironmentState,
-	templatedFields *specpkg.TemplatedFields,
-	isoConfig *IsolationConfig,
-) []error {
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var phaseErrors []error
-
-	for _, ref := range phase {
-		wg.Add(1)
-		go func(r v1.ResourceRef) {
-			defer wg.Done()
-
-			if err := e.createResource(ctx, r, spec, templateCtx, envState, templatedFields, isoConfig); err != nil {
-				mu.Lock()
-				phaseErrors = append(phaseErrors, &resourceError{resource: r, action: "create", cause: err})
-				mu.Unlock()
-			}
-		}(ref)
-	}
-
-	wg.Wait()
-	return phaseErrors
 }
 
 func prefixedName(isoConfig *IsolationConfig, name string) string {
@@ -149,13 +144,14 @@ func prefixedName(isoConfig *IsolationConfig, name string) string {
 
 func (e *Executor) createResource(
 	ctx context.Context,
-	ref v1.ResourceRef,
+	node *Node,
 	spec *v1.Spec,
 	templateCtx *specpkg.TemplateContext,
 	envState *v1.EnvironmentState,
 	templatedFields *specpkg.TemplatedFields,
 	isoConfig *IsolationConfig,
 ) error {
+	ref := node.Ref
 	providerName := ref.Provider
 	if providerName == "" {
 		providerName = spec.DefaultProvider
@@ -298,6 +294,7 @@ func (e *Executor) createResource(
 
 	e.mu.Lock()
 	e.updateResourceState(envState, ref, providerName, v1.StatusCreating, nil, "")
+	e.getResourceState(envState, ref).Needs = node.Dependencies
 	err := e.store.Save(envState)
 	e.mu.Unlock()
 	if err != nil {
@@ -384,14 +381,8 @@ func (e *Executor) deleteResource(
 		return fmt.Errorf("provider call failed: %w", err)
 	}
 
-	if !result.Success {
-		if result.Error != nil && result.Error.Code == providerv1.ErrCodeNotFound {
-			e.mu.Lock()
-			e.updateResourceState(envState, ref, providerName, v1.StatusDestroyed, nil, "")
-			e.mu.Unlock()
-			return nil
-		}
-
+	alreadyGone := result.Error != nil && result.Error.Code == providerv1.ErrCodeNotFound
+	if !result.Success && !alreadyGone {
 		errMsg := "unknown error"
 		if result.Error != nil {
 			errMsg = result.Error.Message
@@ -400,9 +391,11 @@ func (e *Executor) deleteResource(
 	}
 
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.updateResourceState(envState, ref, providerName, v1.StatusDestroyed, nil, "")
-	e.mu.Unlock()
-
+	if err := e.store.Save(envState); err != nil {
+		return fmt.Errorf("recording that %s is deleted: %w", resourceLabel(ref), err)
+	}
 	return nil
 }
 
@@ -680,6 +673,9 @@ func (e *Executor) updateResourceState(
 
 	if status == v1.StatusReady {
 		state.CreatedAt = state.UpdatedAt
+	}
+	if previous := e.getResourceState(envState, ref); previous != nil {
+		state.Needs = previous.Needs
 	}
 
 	if envState.Resources.Keys == nil {

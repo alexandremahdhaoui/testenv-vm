@@ -48,6 +48,13 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if order := os.Getenv(engineOrderVariable); order != "" {
+		if err := runEngineOrder(order); err != nil {
+			fmt.Fprintln(os.Stderr, "running the engine order:", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 

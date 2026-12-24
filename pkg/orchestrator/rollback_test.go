@@ -275,66 +275,7 @@ func TestExecutor_Rollback_ContinuesOnError(t *testing.T) {
 	}
 }
 
-func TestExecutor_RollbackPhase_EmptyPhase(t *testing.T) {
-	executor, store := newTestExecutorForRollback(t)
-
-	ctx := context.Background()
-	envState := &v1.EnvironmentState{
-		ID:     "test-1",
-		Status: v1.StatusDestroying,
-		Resources: v1.ResourceMap{
-			Keys:     make(map[string]*v1.ResourceState),
-			Networks: make(map[string]*v1.ResourceState),
-			VMs:      make(map[string]*v1.ResourceState),
-		},
-	}
-
-	// Save state first
-	if err := store.Save(envState); err != nil {
-		t.Fatalf("failed to save initial state: %v", err)
-	}
-
-	errors := executor.RollbackPhase(ctx, []v1.ResourceRef{}, envState, nil)
-
-	if len(errors) != 0 {
-		t.Errorf("expected 0 errors for empty phase, got %d", len(errors))
-	}
-}
-
-func TestExecutor_RollbackPhase_SkipsDestroyedResource(t *testing.T) {
-	executor, store := newTestExecutorForRollback(t)
-
-	ctx := context.Background()
-	envState := &v1.EnvironmentState{
-		ID:     "test-1",
-		Status: v1.StatusDestroying,
-		Resources: v1.ResourceMap{
-			Keys: map[string]*v1.ResourceState{
-				"key1": {Provider: "test", Status: v1.StatusDestroyed},
-			},
-			Networks: make(map[string]*v1.ResourceState),
-			VMs:      make(map[string]*v1.ResourceState),
-		},
-	}
-
-	// Save state first
-	if err := store.Save(envState); err != nil {
-		t.Fatalf("failed to save initial state: %v", err)
-	}
-
-	phase := []v1.ResourceRef{{Kind: "key", Name: "key1"}}
-	errors := executor.RollbackPhase(ctx, phase, envState, nil)
-
-	if len(errors) != 0 {
-		t.Errorf("expected 0 errors when skipping destroyed resource, got %d", len(errors))
-	}
-}
-
-func TestExecutor_RollbackPhase_ParallelDeletion(t *testing.T) {
-	// This test verifies that resources in a phase are deleted in parallel
-	// We test this by checking that multiple resources in the same phase
-	// are processed (even if they fail due to no provider)
-
+func TestExecutor_Rollback_TriesEveryMachineAlthoughOthersFail(t *testing.T) {
 	executor, store := newTestExecutorForRollback(t)
 
 	ctx := context.Background()
@@ -357,15 +298,8 @@ func TestExecutor_RollbackPhase_ParallelDeletion(t *testing.T) {
 		t.Fatalf("failed to save initial state: %v", err)
 	}
 
-	phase := []v1.ResourceRef{
-		{Kind: "vm", Name: "vm1"},
-		{Kind: "vm", Name: "vm2"},
-		{Kind: "vm", Name: "vm3"},
-	}
+	errors := executor.Rollback(ctx, envState, nil)
 
-	errors := executor.RollbackPhase(ctx, phase, envState, nil)
-
-	// All 3 should fail (no provider)
 	if len(errors) != 3 {
 		t.Errorf("expected 3 errors, got %d", len(errors))
 	}
@@ -462,7 +396,7 @@ func TestExecutor_Rollback_RecordsErrors(t *testing.T) {
 	}
 }
 
-func TestExecutor_RollbackPhase_NoProviderForResource(t *testing.T) {
+func TestExecutor_Rollback_RefusesAResourceWithoutAProvider(t *testing.T) {
 	executor, store := newTestExecutorForRollback(t)
 
 	ctx := context.Background()
@@ -486,10 +420,8 @@ func TestExecutor_RollbackPhase_NoProviderForResource(t *testing.T) {
 		t.Fatalf("failed to save initial state: %v", err)
 	}
 
-	phase := []v1.ResourceRef{{Kind: "key", Name: "key1"}}
-	errors := executor.RollbackPhase(ctx, phase, envState, nil)
+	errors := executor.Rollback(ctx, envState, nil)
 
-	// Should have an error about no provider
 	if len(errors) != 1 {
 		t.Fatalf("expected 1 error, got %d", len(errors))
 	}

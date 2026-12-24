@@ -309,69 +309,6 @@ func TestOrchestrator_Delete_RemovesArtifactDir(t *testing.T) {
 	}
 }
 
-func TestBuildExecutionPlan(t *testing.T) {
-	tests := []struct {
-		name   string
-		phases [][]v1.ResourceRef
-		want   *v1.ExecutionPlan
-	}{
-		{
-			name:   "nil phases",
-			phases: nil,
-			want:   nil,
-		},
-		{
-			name:   "empty phases",
-			phases: [][]v1.ResourceRef{},
-			want:   nil,
-		},
-		{
-			name: "single phase",
-			phases: [][]v1.ResourceRef{
-				{{Kind: "key", Name: "key1"}},
-			},
-			want: &v1.ExecutionPlan{
-				Phases: []v1.Phase{
-					{Resources: []v1.ResourceRef{{Kind: "key", Name: "key1"}}},
-				},
-			},
-		},
-		{
-			name: "multiple phases",
-			phases: [][]v1.ResourceRef{
-				{{Kind: "key", Name: "key1"}},
-				{{Kind: "network", Name: "net1"}},
-				{{Kind: "vm", Name: "vm1"}},
-			},
-			want: &v1.ExecutionPlan{
-				Phases: []v1.Phase{
-					{Resources: []v1.ResourceRef{{Kind: "key", Name: "key1"}}},
-					{Resources: []v1.ResourceRef{{Kind: "network", Name: "net1"}}},
-					{Resources: []v1.ResourceRef{{Kind: "vm", Name: "vm1"}}},
-				},
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildExecutionPlan(tt.phases)
-			if tt.want == nil {
-				if got != nil {
-					t.Errorf("buildExecutionPlan() = %v, want nil", got)
-				}
-				return
-			}
-			if got == nil {
-				t.Fatal("buildExecutionPlan() returned nil, want non-nil")
-			}
-			if len(got.Phases) != len(tt.want.Phases) {
-				t.Errorf("len(Phases) = %d, want %d", len(got.Phases), len(tt.want.Phases))
-			}
-		})
-	}
-}
-
 func TestToEnvVarName(t *testing.T) {
 	tests := []struct {
 		input    string

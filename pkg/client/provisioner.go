@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
+	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/provider"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/spec"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/state"
@@ -285,14 +285,9 @@ func (rp *RuntimeProvisioner) recordStartingVM(name string, vmSpec v1.VMSpec) (v
 	rp.envState.Resources.VMs[name] = &v1.ResourceState{
 		Provider:  rp.defaultProv,
 		Status:    v1.StatusCreating,
+		Needs:     spec.VMNeeds(v1.VMResource{Name: name, Spec: vmSpec}),
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
-	if rp.envState.ExecutionPlan == nil {
-		rp.envState.ExecutionPlan = &v1.ExecutionPlan{}
-	}
-	rp.envState.ExecutionPlan.Phases = append(rp.envState.ExecutionPlan.Phases, v1.Phase{
-		Resources: []v1.ResourceRef{{Kind: "vm", Name: name, Provider: rp.defaultProv}},
-	})
 	if err := rp.store.Save(rp.envState); err != nil {
 		return v1.VMSpec{}, fmt.Errorf("recording VM %q before its provider creates it: %w", name, err)
 	}
@@ -384,6 +379,7 @@ func (rp *RuntimeProvisioner) CreateVM(ctx context.Context, name string, vmSpec 
 	rp.envState.Resources.VMs[name] = &v1.ResourceState{
 		Provider:  rp.defaultProv,
 		Status:    v1.StatusReady,
+		Needs:     rp.envState.Resources.VMs[name].Needs,
 		State:     resourceState,
 		CreatedAt: now,
 		UpdatedAt: now,

@@ -29,21 +29,6 @@ func (e *Executor) Rollback(ctx context.Context, state *v1.EnvironmentState, iso
 		return []error{fmt.Errorf("state cannot be nil")}
 	}
 
-	var phases [][]v1.ResourceRef
-	if state.ExecutionPlan != nil {
-		for _, phase := range state.ExecutionPlan.Phases {
-			phases = append(phases, phase.Resources)
-		}
-	}
-
-	if len(phases) == 0 {
-		return nil
-	}
-
-	for i, j := 0, len(phases)-1; i < j; i, j = i+1, j-1 {
-		phases[i], phases[j] = phases[j], phases[i]
-	}
-
 	var allErrors []error
 
 	state.Status = v1.StatusDestroying
@@ -53,18 +38,14 @@ func (e *Executor) Rollback(ctx context.Context, state *v1.EnvironmentState, iso
 		allErrors = append(allErrors, fmt.Errorf("failed to save destroying state: %w", err))
 	}
 
-	for _, phase := range phases {
-		phaseErrors := e.RollbackPhase(ctx, phase, state, isoConfig)
-		allErrors = append(allErrors, phaseErrors...)
-	}
+	allErrors = append(allErrors, e.deleteResources(ctx, state, isoConfig)...)
 
+	state.Status = v1.StatusDestroyed
 	if len(allErrors) > 0 {
 		state.Status = v1.StatusFailed
 		for _, err := range allErrors {
 			state.Errors = append(state.Errors, errorRecord("rollback", err))
 		}
-	} else {
-		state.Status = v1.StatusDestroyed
 	}
 
 	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -76,53 +57,65 @@ func (e *Executor) Rollback(ctx context.Context, state *v1.EnvironmentState, iso
 	return allErrors
 }
 
-func (e *Executor) RollbackPhase(ctx context.Context, phase []v1.ResourceRef, state *v1.EnvironmentState, isoConfig *IsolationConfig) []error {
-	if len(phase) == 0 {
-		return nil
-	}
-
-	var wg sync.WaitGroup
+func (e *Executor) deleteResources(ctx context.Context, state *v1.EnvironmentState, isoConfig *IsolationConfig) []error {
 	var mu sync.Mutex
-	var phaseErrors []error
+	var failures []error
 
-	for _, ref := range phase {
-		e.mu.Lock()
-		resourceState := e.getResourceState(state, ref)
-		e.mu.Unlock()
-		if resourceState == nil {
-			log.Printf("rollback: skipping %s/%s - not found in state", ref.Kind, ref.Name)
-			continue
+	visits := deletionGraph(state).walk(ctx, "delete", func(ctx context.Context, node *Node) error {
+		err := e.deleteResource(ctx, node.Ref, state, isoConfig)
+		if err != nil {
+			mu.Lock()
+			failures = append(failures, &resourceError{resource: node.Ref, action: "delete", cause: err})
+			mu.Unlock()
 		}
+		return err
+	})
 
-		if resourceState.Status == v1.StatusDestroyed {
-			log.Printf("rollback: skipping %s/%s - already destroyed", ref.Kind, ref.Name)
-			continue
+	for _, v := range visits {
+		if v.skipped {
+			failures = append(failures, &resourceError{
+				resource: v.resource, action: "delete", cause: fmt.Errorf("not started, %s", v.reasonOfSkip(ctx)),
+			})
 		}
+	}
+	return failures
+}
 
-		wg.Add(1)
-		go func(r v1.ResourceRef) {
-			defer wg.Done()
-
-			log.Printf("rollback: deleting %s/%s", r.Kind, r.Name)
-
-			if err := e.deleteResource(ctx, r, state, isoConfig); err != nil {
-				log.Printf("rollback: failed to delete %s/%s: %v", r.Kind, r.Name, err)
-				mu.Lock()
-				phaseErrors = append(phaseErrors, &resourceError{resource: r, action: "delete", cause: err})
-				mu.Unlock()
-			} else {
-				log.Printf("rollback: successfully deleted %s/%s", r.Kind, r.Name)
+func deletionGraph(state *v1.EnvironmentState) *DAG {
+	graph := NewDAG()
+	needs := make(map[v1.ResourceRef][]v1.ResourceRef)
+	for kind, resources := range map[string]map[string]*v1.ResourceState{
+		"key": state.Resources.Keys, "network": state.Resources.Networks, "vm": state.Resources.VMs,
+	} {
+		for name, resource := range resources {
+			if resource.Status == v1.StatusDestroyed {
+				continue
 			}
-		}(ref)
+			ref := v1.ResourceRef{Kind: kind, Name: name, Provider: resource.Provider}
+			graph.AddNode(ref)
+			needs[ref] = resource.Needs
+		}
+	}
+	for resource, needed := range needs {
+		graph.deleteBefore(resource, needed)
 	}
 
-	wg.Wait()
-
-	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	if err := e.store.Save(state); err != nil {
-		log.Printf("rollback: failed to save state after phase: %v", err)
-		phaseErrors = append(phaseErrors, fmt.Errorf("failed to save state after phase: %w", err))
+	if state.ExecutionPlan != nil {
+		var earlier []v1.ResourceRef
+		for _, phase := range state.ExecutionPlan.Phases {
+			for _, resource := range phase.Resources {
+				graph.deleteBefore(resource, earlier)
+			}
+			earlier = append(earlier, phase.Resources...)
+		}
 	}
+	return graph
+}
 
-	return phaseErrors
+func (d *DAG) deleteBefore(resource v1.ResourceRef, needed []v1.ResourceRef) {
+	for _, need := range needed {
+		if d.GetNode(resource) != nil && d.GetNode(need) != nil {
+			_ = d.AddEdge(need, resource)
+		}
+	}
 }

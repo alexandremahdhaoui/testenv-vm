@@ -57,7 +57,7 @@ func TestAFailedDeletionReturnsAnErrorAndKeepsTheRecordUntilARetrySucceeds(t *te
 		t.Errorf("machines left: %v", left)
 	}
 	if calls := provider.calls("network_delete"); len(calls) != 1 {
-		t.Errorf("network_delete calls = %v, want one, because the first deletion already removed the network", calls)
+		t.Errorf("network_delete calls = %v, want one, because the network stays until its machine is deleted", calls)
 	}
 }
 

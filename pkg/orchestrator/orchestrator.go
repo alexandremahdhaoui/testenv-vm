@@ -113,11 +113,6 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		}
 	}
 
-	phases, err := dag.TopologicalSort()
-	if err != nil {
-		return nil, fmt.Errorf("failed to compute execution phases: %w", err)
-	}
-
 	now := time.Now().UTC().Format(time.RFC3339)
 	envState := &v1.EnvironmentState{
 		ID:          input.TestID,
@@ -132,8 +127,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 			Networks: make(map[string]*v1.ResourceState),
 			VMs:      make(map[string]*v1.ResourceState),
 		},
-		ExecutionPlan: buildExecutionPlan(phases),
-		Errors:        []v1.ErrorRecord{},
+		Errors: []v1.ErrorRecord{},
 	}
 
 	if err := o.store.Save(envState); err != nil {
@@ -148,7 +142,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		}
 	}
 
-	result, err := o.executor.ExecuteCreate(ctx, testenvSpec, phases, templateCtx, envState, templatedFields, isoConfig)
+	result, err := o.executor.ExecuteCreate(ctx, testenvSpec, dag, templateCtx, envState, templatedFields, isoConfig)
 	if err != nil {
 		return nil, fmt.Errorf("execution error: %w", err)
 	}
@@ -157,7 +151,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		var rollbackErrors []error
 		if o.config.CleanupOnFailure {
 			log.Printf("Execution failed, performing rollback")
-			rollbackErrors = o.executor.Rollback(ctx, envState, isoConfig)
+			rollbackErrors = o.executor.Rollback(context.WithoutCancel(ctx), envState, isoConfig)
 		}
 
 		envState.Status = v1.StatusFailed
@@ -260,24 +254,6 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 
 func (o *Orchestrator) Close() error {
 	return o.manager.StopAll()
-}
-
-func buildExecutionPlan(phases [][]v1.ResourceRef) *v1.ExecutionPlan {
-	if len(phases) == 0 {
-		return nil
-	}
-
-	plan := &v1.ExecutionPlan{
-		Phases: make([]v1.Phase, len(phases)),
-	}
-
-	for i, phase := range phases {
-		plan.Phases[i] = v1.Phase{
-			Resources: phase,
-		}
-	}
-
-	return plan
 }
 
 func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentState, isoConfig *IsolationConfig) *v1.TestEnvArtifact {

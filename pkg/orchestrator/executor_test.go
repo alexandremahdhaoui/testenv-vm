@@ -107,8 +107,7 @@ func TestExecutor_ExecuteCreate_EmptyPlan(t *testing.T) {
 	}
 	templateCtx := spec.NewTemplateContext()
 
-	// Empty plan should succeed
-	result, err := executor.ExecuteCreate(ctx, testenvSpec, [][]v1.ResourceRef{}, templateCtx, envState, nil, nil)
+	result, err := executor.ExecuteCreate(ctx, testenvSpec, NewDAG(), templateCtx, envState, nil, nil)
 	if err != nil {
 		t.Fatalf("ExecuteCreate() error = %v", err)
 	}
@@ -958,49 +957,6 @@ func TestExecutor_convertVMSpec_NilSubspecs(t *testing.T) {
 	}
 	if result.Readiness != nil {
 		t.Error("Readiness should be nil")
-	}
-}
-
-func TestExecutor_ExecuteCreate_SkipsEmptyPhases(t *testing.T) {
-	stateDir := t.TempDir()
-	manager := provider.NewManager()
-	store := state.NewStore(stateDir)
-	imageMgr, err := image.NewCacheManager(t.TempDir())
-	if err != nil {
-		t.Fatalf("failed to create image cache manager: %v", err)
-	}
-	executor := NewExecutor(manager, store, imageMgr)
-
-	ctx := context.Background()
-	testenvSpec := &v1.Spec{}
-	envState := &v1.EnvironmentState{
-		ID:     "test-skip-empty",
-		Status: v1.StatusCreating,
-		Resources: v1.ResourceMap{
-			Keys:     make(map[string]*v1.ResourceState),
-			Networks: make(map[string]*v1.ResourceState),
-			VMs:      make(map[string]*v1.ResourceState),
-		},
-	}
-	templateCtx := spec.NewTemplateContext()
-
-	// Plan with empty phases (no resources)
-	plan := [][]v1.ResourceRef{
-		{}, // Empty phase
-		{}, // Another empty phase
-	}
-
-	// Save initial state
-	if err := store.Save(envState); err != nil {
-		t.Fatalf("failed to save state: %v", err)
-	}
-
-	result, err := executor.ExecuteCreate(ctx, testenvSpec, plan, templateCtx, envState, nil, nil)
-	if err != nil {
-		t.Fatalf("ExecuteCreate() error = %v", err)
-	}
-	if !result.Success {
-		t.Error("expected success for plan with empty phases")
 	}
 }
 

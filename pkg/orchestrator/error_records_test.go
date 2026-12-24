@@ -46,7 +46,9 @@ func errorRecordNames(t *testing.T, failing string) {
 	}
 	named := map[string]string{}
 	for _, failure := range record.Errors {
-		named[failure.Operation] = failure.Resource.Kind + "/" + failure.Resource.Name
+		if _, known := named[failure.Operation]; !known {
+			named[failure.Operation] = failure.Resource.Kind + "/" + failure.Resource.Name
+		}
 	}
 	if want := "vm/" + failing; named["create"] != want {
 		t.Errorf("the create error names %q, want %q", named["create"], want)
