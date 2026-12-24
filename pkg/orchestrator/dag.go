@@ -15,6 +15,7 @@
 package orchestrator
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -54,32 +55,42 @@ func NewDAG() *DAG {
 func BuildDAG(testenvSpec *v1.Spec) (*DAG, error) {
 	dag := NewDAG()
 	needs := make(map[v1.ResourceRef][]v1.ResourceRef)
+	namesOfKind := make(map[string][]string)
 	imageOfAlias := make(map[string]string)
+	var refusals []error
 
+	add := func(ref v1.ResourceRef, needed []v1.ResourceRef, err error) {
+		dag.AddNode(ref)
+		needs[ref] = needed
+		namesOfKind[ref.Kind] = append(namesOfKind[ref.Kind], ref.Name)
+		if err != nil {
+			refusals = append(refusals, fmt.Errorf("%s: %w", resourceLabel(ref), err))
+		}
+	}
 	for _, image := range testenvSpec.Images {
-		dag.AddNode(v1.ResourceRef{Kind: "image", Name: image.Name})
+		add(v1.ResourceRef{Kind: "image", Name: image.Name}, nil, nil)
 		if image.Spec.Alias != "" {
 			imageOfAlias[image.Spec.Alias] = image.Name
 		}
 	}
 	for _, key := range testenvSpec.Keys {
-		ref := v1.ResourceRef{Kind: "key", Name: key.Name, Provider: key.Provider}
-		dag.AddNode(ref)
-		needs[ref] = spec.KeyNeeds(key)
+		needed, err := spec.KeyNeeds(key)
+		add(v1.ResourceRef{Kind: "key", Name: key.Name, Provider: key.Provider}, needed, err)
 	}
 	for _, network := range testenvSpec.Networks {
-		ref := v1.ResourceRef{Kind: "network", Name: network.Name, Provider: network.Provider}
-		dag.AddNode(ref)
-		needs[ref] = spec.NetworkNeeds(network)
+		needed, err := spec.NetworkNeeds(network)
+		add(v1.ResourceRef{Kind: "network", Name: network.Name, Provider: network.Provider}, needed, err)
 	}
 	for _, vm := range testenvSpec.Vms {
-		ref := v1.ResourceRef{Kind: "vm", Name: vm.Name, Provider: vm.Provider}
-		dag.AddNode(ref)
-		needs[ref] = spec.VMNeeds(vm)
+		needed, err := spec.VMNeeds(vm)
+		add(v1.ResourceRef{Kind: "vm", Name: vm.Name, Provider: vm.Provider}, needed, err)
+	}
+	if len(refusals) > 0 {
+		return nil, errors.Join(refusals...)
 	}
 
 	for resource, needed := range needs {
-		for _, need := range needed {
+		for _, need := range spec.ExpandNeeds(needed, func(kind string) []string { return namesOfKind[kind] }) {
 			if image, isAlias := imageOfAlias[need.Name]; isAlias && need.Kind == "image" {
 				need.Name = image
 			}

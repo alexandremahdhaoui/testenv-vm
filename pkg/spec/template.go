@@ -19,8 +19,9 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"strings"
+	"strconv"
 	"text/template"
+	"text/template/parse"
 )
 
 type TemplateContext struct {
@@ -69,31 +70,75 @@ func NewTemplateContext() *TemplateContext {
 	}
 }
 
-var hyphenKeyPattern = regexp.MustCompile(`\.(Keys|Networks|VMs|Images)\.([a-zA-Z0-9][a-zA-Z0-9_-]*[a-zA-Z0-9_-])\.(\w+)`)
+var (
+	actionPattern         = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
+	hyphenatedNamePattern = regexp.MustCompile(`(\$?)\.(Keys|Networks|VMs|Images)\.(\w+-[\w-]*)`)
+)
 
-func preprocessTemplate(tmpl string) string {
-	return hyphenKeyPattern.ReplaceAllStringFunc(tmpl, func(match string) string {
-		parts := hyphenKeyPattern.FindStringSubmatch(match)
-		if len(parts) != 4 {
-			return match
-		}
-		category, name, field := parts[1], parts[2], parts[3]
-		if strings.Contains(name, "-") {
-			return fmt.Sprintf(`(index .%s "%s").%s`, category, name, field)
-		}
-		return match
+func parseTemplate(text string) (*template.Template, error) {
+	readable := actionPattern.ReplaceAllStringFunc(text, func(action string) string {
+		return hyphenatedNamePattern.ReplaceAllString(action, `(index $1.$2 "$3")`)
 	})
+	parsed, err := template.New("tmpl").
+		Option("missingkey=error").
+		Funcs(template.FuncMap{refuseEmpty: refuseEmptyValue}).
+		Parse(readable)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse template %q: %w", text, err)
+	}
+	return parsed, nil
+}
+
+const refuseEmpty = "refuseEmpty"
+
+func refuseEmptyValue(expression string, value any) (any, error) {
+	if value == "" {
+		return nil, fmt.Errorf("the value of %s is empty: ask for it with {{ if }} when it may be empty", expression)
+	}
+	return value, nil
+}
+
+func refuseEmptyOutput(node parse.Node) {
+	switch node := node.(type) {
+	case *parse.ListNode:
+		if node != nil {
+			for _, child := range node.Nodes {
+				refuseEmptyOutput(child)
+			}
+		}
+	case *parse.IfNode:
+		refuseEmptyOutput(node.List)
+		refuseEmptyOutput(node.ElseList)
+	case *parse.WithNode:
+		refuseEmptyOutput(node.List)
+		refuseEmptyOutput(node.ElseList)
+	case *parse.RangeNode:
+		refuseEmptyOutput(node.List)
+		refuseEmptyOutput(node.ElseList)
+	case *parse.ActionNode:
+		if len(node.Pipe.Decl) == 0 {
+			expression := node.Pipe.String()
+			node.Pipe.Cmds = append(node.Pipe.Cmds, &parse.CommandNode{NodeType: parse.NodeCommand, Pos: node.Pos, Args: []parse.Node{
+				parse.NewIdentifier(refuseEmpty).SetPos(node.Pos),
+				&parse.StringNode{NodeType: parse.NodeString, Pos: node.Pos, Quoted: strconv.Quote(expression), Text: expression},
+			}})
+		}
+	}
 }
 
 func RenderString(tmpl string, ctx *TemplateContext) (string, error) {
-	if !strings.Contains(tmpl, "{{") {
+	if !IsTemplated(tmpl) {
 		return tmpl, nil
 	}
 
-	t, err := template.New("tmpl").Parse(preprocessTemplate(tmpl))
+	t, err := parseTemplate(tmpl)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse template %q: %w", tmpl, err)
+		return "", err
 	}
+	if t.Tree == nil {
+		return "", nil
+	}
+	refuseEmptyOutput(t.Root)
 
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, ctx); err != nil {

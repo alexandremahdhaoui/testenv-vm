@@ -116,8 +116,14 @@ func deletionGraph(state *v1.EnvironmentState) *DAG {
 
 func (d *DAG) deleteBefore(resource v1.ResourceRef, needed []v1.ResourceRef) {
 	for _, need := range needed {
-		if d.GetNode(resource) != nil && d.GetNode(need) != nil {
-			_ = d.AddEdge(need, resource)
+		if d.GetNode(resource) == nil || d.GetNode(need) == nil {
+			continue
 		}
+		if nodeKey(resource) == nodeKey(need) || d.DependsOn(resource, need) {
+			log.Printf("delete: %s needs %s, and the resources need each other in a circle: %s does not wait",
+				resourceLabel(resource), resourceLabel(need), resourceLabel(need))
+			continue
+		}
+		_ = d.AddEdge(need, resource)
 	}
 }

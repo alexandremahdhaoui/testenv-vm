@@ -19,9 +19,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -264,12 +266,46 @@ func convertVMSpec(spec v1.VMSpec) providerv1.VMSpec {
 	return result
 }
 
+func (rp *RuntimeProvisioner) readyNames(kind string) []string {
+	if kind == "image" {
+		return slices.Collect(maps.Keys(rp.templateCtx.Images))
+	}
+	resources := map[string]map[string]*v1.ResourceState{
+		"key": rp.envState.Resources.Keys, "network": rp.envState.Resources.Networks, "vm": rp.envState.Resources.VMs,
+	}[kind]
+	var names []string
+	for name, resource := range resources {
+		if resource.Status == v1.StatusReady {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (rp *RuntimeProvisioner) readyNeeds(name string, vmSpec v1.VMSpec) ([]v1.ResourceRef, error) {
+	needs, err := spec.VMNeeds(v1.VMResource{Name: name, Spec: vmSpec})
+	if err != nil {
+		return nil, fmt.Errorf("VM %q: %w", name, err)
+	}
+	needs = spec.ExpandNeeds(needs, rp.readyNames)
+	for _, need := range needs {
+		if !slices.Contains(rp.readyNames(need.Kind), need.Name) {
+			return nil, fmt.Errorf("vm/%s needs %s/%s, which is not ready in this environment", name, need.Kind, need.Name)
+		}
+	}
+	return needs, nil
+}
+
 func (rp *RuntimeProvisioner) recordStartingVM(name string, vmSpec v1.VMSpec) (v1.VMSpec, error) {
 	rp.mu.Lock()
 	defer rp.mu.Unlock()
 
 	if _, exists := rp.envState.Resources.VMs[name]; exists {
 		return v1.VMSpec{}, fmt.Errorf("VM %q already exists", name)
+	}
+	needs, err := rp.readyNeeds(name, vmSpec)
+	if err != nil {
+		return v1.VMSpec{}, err
 	}
 	renderedSpec, err := rp.renderVMSpec(vmSpec)
 	if err != nil {
@@ -285,7 +321,7 @@ func (rp *RuntimeProvisioner) recordStartingVM(name string, vmSpec v1.VMSpec) (v
 	rp.envState.Resources.VMs[name] = &v1.ResourceState{
 		Provider:  rp.defaultProv,
 		Status:    v1.StatusCreating,
-		Needs:     spec.VMNeeds(v1.VMResource{Name: name, Spec: vmSpec}),
+		Needs:     needs,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	if err := rp.store.Save(rp.envState); err != nil {
@@ -460,6 +496,7 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 	}
 
 	deleteErr := rp.deleteFromProvider(ctx, providerName, name)
+	delete(rp.templateCtx.VMs, name)
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	resourceState.Status = v1.StatusDestroyed

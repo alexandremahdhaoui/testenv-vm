@@ -141,6 +141,10 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 			templateCtx.Env[k] = v
 		}
 	}
+	templateCtx.DefaultBaseImage, err = spec.RenderString(testenvSpec.DefaultBaseImage, templateCtx)
+	if err != nil {
+		return nil, fmt.Errorf("reading defaultBaseImage: %w", err)
+	}
 
 	result, err := o.executor.ExecuteCreate(ctx, testenvSpec, dag, templateCtx, envState, templatedFields, isoConfig)
 	if err != nil {

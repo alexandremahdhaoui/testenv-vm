@@ -50,7 +50,7 @@ func (d *DAG) walk(ctx context.Context, action string, act func(context.Context,
 		running.Go(func() {
 			v := visits[nodeKey(node.Ref)]
 			defer close(v.done)
-			v.waitFor(node.Dependencies, visits)
+			v.waitFor(ctx, node.Dependencies, visits)
 			v.started = time.Now()
 			if v.blockedBy != nil || ctx.Err() != nil {
 				v.skipped = true
@@ -83,10 +83,14 @@ func (d *DAG) walk(ctx context.Context, action string, act func(context.Context,
 	return ended
 }
 
-func (v *visit) waitFor(needs []v1.ResourceRef, visits map[string]*visit) {
+func (v *visit) waitFor(ctx context.Context, needs []v1.ResourceRef, visits map[string]*visit) {
 	for _, need := range needs {
 		needed := visits[nodeKey(need)]
-		<-needed.done
+		select {
+		case <-needed.done:
+		case <-ctx.Done():
+			return
+		}
 		if v.lastNeed == nil || needed.ended.After(v.lastNeed.ended) {
 			v.lastNeed = needed
 		}

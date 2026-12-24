@@ -239,9 +239,11 @@ Resources can reference each other using Go templates:
 | `{{ .Keys.<name>.PublicKey }}` | SSH public key content |
 | `{{ .Keys.<name>.PrivateKeyPath }}` | Path to private key file |
 | `{{ .Networks.<name>.CIDR }}` | Network CIDR |
-| `{{ .Networks.<name>.Gateway }}` | Network gateway IP |
+| `{{ .Networks.<name>.IP }}` | Network gateway IP |
 | `{{ .Images.<name>.Path }}` | Path to cached image |
 | `{{ .DefaultBaseImage }}` | Default base image path |
+
+A resource waits for every resource that its templates name. A template that reads a whole kind, for example `{{ range .Keys }}`, waits for all resources of this kind. A template that hands over all values at once, for example `{{ . }}`, is refused, because its needs stay unknown. A template that prints an empty value is an error. Ask with `{{ if }}` when a value may be empty.
 
 ## Image Management
 
