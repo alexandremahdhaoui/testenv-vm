@@ -393,9 +393,6 @@ func (e *Executor) deleteResource(
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.updateResourceState(envState, ref, providerName, v1.StatusDestroyed, nil, "")
-	if err := e.store.Save(envState); err != nil {
-		return fmt.Errorf("recording that %s is deleted: %w", resourceLabel(ref), err)
-	}
 	return nil
 }
 

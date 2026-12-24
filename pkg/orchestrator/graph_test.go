@@ -182,6 +182,7 @@ func TestAMachineThatFinishesAfterTheFirstFailureIsDeleted(t *testing.T) {
 	prefix := shortHash("env") + "-"
 	provider.start("deaf")
 	provider.start("fail.vm_create." + prefix + "a")
+	provider.tell("wait.vm_create."+prefix+"a", "500ms")
 	provider.tell("wait.vm_create."+prefix+"b", "1s")
 
 	_, err := createEnv(t, orchestratorIn(t, t.TempDir()), provider.spec(
