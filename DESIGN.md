@@ -320,6 +320,8 @@ Communication uses MCP over JSON-RPC 2.0 on stdio. Each provider process reads J
 | RESOURCE_BUSY     | Yes       | Resource is in use                   |
 | DEPENDENCY_FAILED | No        | Dependency not satisfied             |
 
+A provider must answer the deletion of a resource that does not exist with NOT_FOUND or with success. testenv-vm then counts the resource as deleted. Every other error keeps the resource in the record, and the deletion of the environment fails until the provider can delete it. A provider that answers PROVIDER_ERROR for a missing resource therefore blocks the environment forever.
+
 ### Component Catalog
 
 4 CLI binaries built from `cmd/`:

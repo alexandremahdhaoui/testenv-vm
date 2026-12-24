@@ -61,6 +61,26 @@ func TestAFailedDeletionReturnsAnErrorAndKeepsTheRecordUntilARetrySucceeds(t *te
 	}
 }
 
+func TestTheErrorNamesTheRecordToRemoveWhenAProviderNeverDeletes(t *testing.T) {
+	provider := newFaultyStub(t)
+	o := orchestratorIn(t, t.TempDir())
+	mustCreate(t, o, provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, nil))
+	provider.start("fail.network_delete")
+	record := o.store.RecordPath("env")
+
+	err := deleteEnv(o)
+	if err == nil || !strings.Contains(err.Error(), "remove "+record+" and delete the environment again") {
+		t.Fatalf("Delete() error = %v, want the way out with the record %s", err, record)
+	}
+
+	if err := os.Remove(record); err != nil {
+		t.Fatalf("removing the record that the error names: %v", err)
+	}
+	if err := deleteEnv(o); err != nil {
+		t.Errorf("Delete() error = %v after the way out", err)
+	}
+}
+
 func TestADeletionWithoutItsProviderReturnsAnErrorAndARetryStartsTheProvider(t *testing.T) {
 	provider := newFaultyStub(t)
 	stateDir := t.TempDir()
