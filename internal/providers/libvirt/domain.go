@@ -77,7 +77,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 		}
 	}()
 
-	diskPath = filepath.Join(p.config.StateDir, "disks", req.Name+".qcow2")
+	diskPath = p.diskPath(req.Name)
 	diskSize := req.Spec.Disk.Size
 	if diskSize == "" {
 		diskSize = "20G"
@@ -89,7 +89,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 
 	ciConfig := cloudInitConfigFromVMSpec(req.Name, &req.Spec, p.keys)
 	if req.Spec.CloudInit != nil {
-		isoPath = filepath.Join(p.config.StateDir, "cloudinit", req.Name+".iso")
+		isoPath = p.cloudInitISOPath(req.Name)
 		if err := generateCloudInitISO(ciConfig, isoPath, p.config.ISOTool); err != nil {
 			return providerv1.ErrorResult(providerv1.NewProviderError("failed to generate cloud-init ISO: "+err.Error(), false))
 		}
@@ -364,26 +364,11 @@ func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	vm := p.vms[name]
-
-	dom, err := p.conn.DomainLookupByName(name)
-	if err == nil {
-		_ = p.conn.DomainDestroy(dom)
-		_ = p.conn.DomainUndefine(dom)
+	if err := p.removeDomain(name); err != nil {
+		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
-
-	if vm != nil {
-		if diskPath, ok := vm.ProviderState["diskPath"].(string); ok {
-			_ = os.Remove(diskPath)
-		}
-		if isoPath, ok := vm.ProviderState["cloudInitISO"].(string); ok {
-			_ = os.Remove(isoPath)
-		}
-	}
-
-	if vm == nil {
-		_ = os.Remove(filepath.Join(p.config.StateDir, "disks", name+".qcow2"))
-		_ = os.Remove(filepath.Join(p.config.StateDir, "cloudinit", name+".iso"))
+	if err := removeFiles(p.diskPath(name), p.cloudInitISOPath(name)); err != nil {
+		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
 
 	delete(p.vms, name)

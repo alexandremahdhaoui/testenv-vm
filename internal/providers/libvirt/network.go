@@ -158,10 +158,8 @@ func (p *Provider) NetworkDelete(name string) *providerv1.OperationResult {
 		}
 	}
 
-	net, err := p.conn.NetworkLookupByName(name)
-	if err == nil {
-		_ = p.conn.NetworkDestroy(net)
-		_ = p.conn.NetworkUndefine(net)
+	if err := p.removeNetwork(name); err != nil {
+		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
 
 	delete(p.networks, name)

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/digitalocean/go-libvirt"
 )
@@ -29,6 +30,14 @@ func isGone(err error) bool {
 		return false
 	}
 	return libvirtErr.Code == uint32(libvirt.ErrNoDomain) || libvirtErr.Code == uint32(libvirt.ErrNoNetwork)
+}
+
+func (p *Provider) diskPath(vmName string) string {
+	return filepath.Join(p.config.StateDir, "disks", vmName+".qcow2")
+}
+
+func (p *Provider) cloudInitISOPath(vmName string) string {
+	return filepath.Join(p.config.StateDir, "cloudinit", vmName+".iso")
 }
 
 func (p *Provider) removeDomain(name string) error {
