@@ -15,6 +15,7 @@
 package libvirt
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"time"
@@ -22,42 +23,32 @@ import (
 	"github.com/digitalocean/go-libvirt"
 )
 
-// waitForVMBoot verifies the VM is making boot progress by checking that CPU time
-// advances beyond the initial sample. This detects VMs stuck in BIOS/SeaBIOS.
-func waitForVMBoot(conn *libvirt.Libvirt, domain libvirt.Domain, timeout time.Duration) error {
+const cpuTimeOfABootingMachine = uint64(time.Second)
+
+func waitForVMBoot(ctx context.Context, conn *libvirt.Libvirt, domain libvirt.Domain, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 
-	// Sample initial CPU time so we detect advancement from that baseline.
 	_, _, _, _, initialCPUTime, err := conn.DomainGetInfo(domain)
 	if err != nil {
 		return fmt.Errorf("failed to query initial domain info: %w", err)
 	}
 
-	// Declare lastCPUTime outside the loop so it is accessible in the post-loop error message.
 	var lastCPUTime uint64
-
-	// Sleep before first comparison to give the VM time to advance.
-	time.Sleep(5 * time.Second)
-
-	for time.Now().Before(deadline) {
-		var pollErr error
-		_, _, _, _, lastCPUTime, pollErr = conn.DomainGetInfo(domain)
-		if pollErr != nil {
-			return fmt.Errorf("failed to query domain info: %w", pollErr)
+	pause(ctx, 5*time.Second)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		_, _, _, _, lastCPUTime, err = conn.DomainGetInfo(domain)
+		if err != nil {
+			return fmt.Errorf("failed to query domain info: %w", err)
 		}
-
-		// 1 second of CPU time advancement since first sample means the VM is booting.
-		if lastCPUTime > initialCPUTime+1_000_000_000 {
+		if lastCPUTime > initialCPUTime+cpuTimeOfABootingMachine {
 			return nil
 		}
-
-		time.Sleep(5 * time.Second)
+		pause(ctx, 5*time.Second)
 	}
 
 	return fmt.Errorf("VM not making boot progress: CPU time stuck at %d ns (initial: %d ns) after %v", lastCPUTime, initialCPUTime, timeout)
 }
 
-// validateIPReachability performs a TCP probe to verify that the given IP and port are reachable.
 func validateIPReachability(ip string, port int, timeout time.Duration) error {
 	c, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", ip, port), timeout)
 	if err != nil {

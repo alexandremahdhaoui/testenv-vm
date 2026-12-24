@@ -17,6 +17,7 @@
 package libvirt
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -52,7 +53,7 @@ func generateTestKey(t *testing.T) string {
 }
 
 func TestWaitForReadiness_NilSpec(t *testing.T) {
-	err := waitForReadiness(nil, "192.168.1.1")
+	err := waitForReadiness(context.Background(), nil, "192.168.1.1")
 	if err != nil {
 		t.Errorf("expected nil error for nil spec, got: %v", err)
 	}
@@ -66,7 +67,7 @@ func TestWaitForReadiness_NoIP(t *testing.T) {
 			User:    "ubuntu",
 		},
 	}
-	err := waitForReadiness(spec, "")
+	err := waitForReadiness(context.Background(), spec, "")
 	if err == nil {
 		t.Fatal("expected error for empty IP")
 	}
@@ -81,7 +82,7 @@ func TestWaitForReadiness_SSHDisabled(t *testing.T) {
 			Enabled: false,
 		},
 	}
-	err := waitForReadiness(spec, "192.168.1.1")
+	err := waitForReadiness(context.Background(), spec, "192.168.1.1")
 	if err != nil {
 		t.Errorf("expected nil error when SSH disabled, got: %v", err)
 	}
@@ -94,7 +95,7 @@ func TestWaitForReadiness_CloudInitWithoutSSH(t *testing.T) {
 			Timeout: "1s",
 		},
 	}
-	err := waitForReadiness(spec, "192.168.1.1")
+	err := waitForReadiness(context.Background(), spec, "192.168.1.1")
 	if err == nil {
 		t.Fatal("expected error for cloud-init without SSH")
 	}
@@ -203,7 +204,7 @@ func TestWaitForSSH_InvalidTimeout(t *testing.T) {
 		PrivateKey: "/some/key",
 	}
 	// Pass nil sshConfig since we expect the timeout parsing error before it's used.
-	err := waitForSSH(nil, spec, "192.168.1.1")
+	err := waitForSSH(context.Background(), nil, spec, "192.168.1.1")
 	if err == nil {
 		t.Fatal("expected error for invalid timeout")
 	}
@@ -228,7 +229,7 @@ func TestWaitForSSH_Timeout(t *testing.T) {
 	}
 
 	// Connect to a non-routable address to trigger timeout quickly
-	err := waitForSSH(sshConfig, spec, "192.0.2.1")
+	err := waitForSSH(context.Background(), sshConfig, spec, "192.0.2.1")
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
@@ -252,7 +253,7 @@ func TestWaitForCloudInit_InvalidTimeout(t *testing.T) {
 		Timeout: "bad",
 	}
 	// Pass nil sshConfig since we expect the timeout parsing error before it's used.
-	err := waitForCloudInit(nil, "", ciSpec, sshSpec, "192.168.1.1")
+	err := waitForCloudInit(context.Background(), nil, "", ciSpec, sshSpec, "192.168.1.1")
 	if err == nil {
 		t.Fatal("expected error for invalid timeout")
 	}

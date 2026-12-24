@@ -18,25 +18,15 @@ import (
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
-// Capabilities returns the capabilities of the libvirt provider.
-// This includes supported resource types, operations, and provider-specific features.
 func (p *Provider) Capabilities() *providerv1.CapabilitiesResponse {
 	return &providerv1.CapabilitiesResponse{
-		ProviderName: "libvirt",
-		Version:      p.Version(),
+		ProviderName:       "libvirt",
+		Version:            p.Version(),
+		ConcurrentRequests: true,
 		Resources: []providerv1.ResourceCapability{
-			{
-				Kind:       "key",
-				Operations: []string{"create", "get", "list", "delete"},
-			},
-			{
-				Kind:       "network",
-				Operations: []string{"create", "get", "list", "delete"},
-			},
-			{
-				Kind:       "vm",
-				Operations: []string{"create", "get", "list", "delete"},
-			},
+			{Kind: "key", Operations: []string{"create", "get", "list", "delete"}},
+			{Kind: "network", Operations: []string{"create", "get", "list", "delete"}},
+			{Kind: "vm", Operations: []string{"create", "get", "list", "delete"}},
 		},
 	}
 }

@@ -15,6 +15,7 @@
 package libvirt
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,27 +25,30 @@ import (
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
-func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.OperationResult {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if _, exists := p.vms[req.Name]; exists {
-		return providerv1.ErrorResult(providerv1.NewAlreadyExistsError("vm", req.Name))
+func (p *Provider) VMCreate(ctx context.Context, req *providerv1.VMCreateRequest) *providerv1.OperationResult {
+	reservation, opErr := p.reserveVM(req)
+	if opErr != nil {
+		return providerv1.ErrorResult(opErr)
 	}
+	result := p.startVM(ctx, req, reservation)
+	if !result.Success && ctx.Err() != nil {
+		result = stoppedStart(ctx, req.Name)
+	}
+	p.settleVM(req.Name, result)
+	return result
+}
+
+func stoppedStart(ctx context.Context, name string) *providerv1.OperationResult {
+	return providerv1.ErrorResult(providerv1.NewProviderError(
+		fmt.Sprintf("the start of vm %s was stopped: %v", name, context.Cause(ctx)), true))
+}
+
+func (p *Provider) startVM(ctx context.Context, req *providerv1.VMCreateRequest, reservation *vmReservation) *providerv1.OperationResult {
+	networkNames, ciConfig := reservation.networkNames, reservation.cloudInit
 
 	if existingDom, err := p.conn.DomainLookupByName(req.Name); err == nil {
 		_ = p.conn.DomainDestroy(existingDom)
 		_ = p.conn.DomainUndefine(existingDom)
-	}
-
-	networkNames, specErr := requestedNetworkNames(&req.Spec)
-	if specErr != nil {
-		return providerv1.ErrorResult(specErr)
-	}
-	for _, netName := range networkNames {
-		if _, exists := p.networks[netName]; !exists {
-			return providerv1.ErrorResult(providerv1.NewNotFoundError("network", netName))
-		}
 	}
 
 	if req.Spec.Cdrom != "" {
@@ -87,7 +91,6 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 	}
 	cleanupFuncs = append(cleanupFuncs, func() { _ = os.Remove(diskPath) })
 
-	ciConfig := cloudInitConfigFromVMSpec(req.Name, &req.Spec, p.keys)
 	if req.Spec.CloudInit != nil {
 		isoPath = p.cloudInitISOPath(req.Name)
 		if err := generateCloudInitISO(ciConfig, isoPath, p.config.ISOTool); err != nil {
@@ -123,6 +126,9 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 		return providerv1.ErrorResult(providerv1.NewProviderError("failed to generate domain XML: "+err.Error(), false))
 	}
 
+	if ctx.Err() != nil {
+		return stoppedStart(ctx, req.Name)
+	}
 	dom, err := p.conn.DomainCreateXML(domainXML, 0)
 	if err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError("failed to create domain: "+err.Error(), true))
@@ -152,7 +158,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 		bootTimeout = ipTimeout / 2
 	}
 	bootStart := time.Now()
-	if err := waitForVMBoot(p.conn, dom, bootTimeout); err != nil && strictReadiness {
+	if err := waitForVMBoot(ctx, p.conn, dom, bootTimeout); err != nil && strictReadiness {
 		return providerv1.ErrorResult(providerv1.NewProviderError(
 			fmt.Sprintf("VM %s failed boot check: %s", req.Name, err.Error()), true))
 	}
@@ -161,7 +167,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 	if remaining < 30*time.Second {
 		remaining = 30 * time.Second
 	}
-	ip, err := p.resolvePrimaryIP(req, dom, networkNames[0], mac, remaining)
+	ip, err := p.resolvePrimaryIP(ctx, req, dom, networkNames[0], mac, remaining)
 
 	if strictReadiness {
 		if err != nil || ip == "" {
@@ -174,7 +180,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 					fmt.Sprintf("VM %s IP %s not reachable: %s", req.Name, ip, err.Error()), true))
 			}
 		}
-		if opErr := waitForReadiness(req.Spec.Readiness, ip); opErr != nil {
+		if opErr := waitForReadiness(ctx, req.Spec.Readiness, ip); opErr != nil {
 			return providerv1.ErrorResult(opErr)
 		}
 	} else if err != nil {
@@ -191,7 +197,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 		if nicMAC == "" {
 			continue
 		}
-		nicIP, nicErr := resolveIP(p.conn, netName, nicMAC, 5*time.Second)
+		nicIP, nicErr := resolveIP(ctx, p.conn, netName, nicMAC, 5*time.Second)
 		if nicErr == nil && nicIP != "" {
 			ipsByNet[netName] = nicIP
 		}
@@ -202,15 +208,12 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 	if len(ciConfig.Users) > 0 {
 		username = ciConfig.Users[0].Name
 	}
-	if ip != "" && username != "" && len(ciConfig.MatchedKeyNames) > 0 {
-		firstKeyName := ciConfig.MatchedKeyNames[0]
-		if key, exists := p.keys[firstKeyName]; exists {
-			sshCommand = fmt.Sprintf("ssh -i %s -o StrictHostKeyChecking=no %s@%s",
-				key.PrivateKeyPath, username, ip)
-		}
+	if ip != "" && username != "" && reservation.privateKeyPath != "" {
+		sshCommand = fmt.Sprintf("ssh -i %s -o StrictHostKeyChecking=no %s@%s",
+			reservation.privateKeyPath, username, ip)
 	}
 
-	state := &providerv1.VMState{
+	return providerv1.SuccessResult(&providerv1.VMState{
 		Name:          req.Name,
 		Status:        "running",
 		IP:            ip,
@@ -227,10 +230,7 @@ func (p *Provider) VMCreate(req *providerv1.VMCreateRequest) *providerv1.Operati
 			"networks":     networkNames,
 			"keys":         ciConfig.MatchedKeyNames,
 		},
-	}
-
-	p.vms[req.Name] = state
-	return providerv1.SuccessResult(state)
+	})
 }
 
 var wwnPattern = regexp.MustCompile(`^[0-9a-fA-F]{16}$`)
@@ -319,14 +319,14 @@ func declaredTCPAddress(readiness *providerv1.ReadinessSpec) string {
 	return readiness.TCP.Address
 }
 
-func (p *Provider) resolvePrimaryIP(req *providerv1.VMCreateRequest, dom domainHandle, networkName, mac string, budget time.Duration) (string, error) {
+func (p *Provider) resolvePrimaryIP(ctx context.Context, req *providerv1.VMCreateRequest, dom domainHandle, networkName, mac string, budget time.Duration) (string, error) {
 	if ip := declaredTCPAddress(req.Spec.Readiness); ip != "" {
 		return ip, nil
 	}
 	if ip := extractStaticIP(req.Spec.CloudInit); ip != "" {
 		return ip, nil
 	}
-	ip, err := resolveIP(p.conn, networkName, mac, budget)
+	ip, err := resolveIP(ctx, p.conn, networkName, mac, budget)
 	if err == nil && ip != "" {
 		return ip, nil
 	}
@@ -361,8 +361,9 @@ func (p *Provider) VMList(filter map[string]any) *providerv1.OperationResult {
 }
 
 func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	if p.vmIsStarting(name) {
+		return providerv1.ErrorResult(providerv1.NewResourceBusyError("vm", name))
+	}
 
 	if err := p.removeDomain(name); err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
@@ -371,7 +372,8 @@ func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	delete(p.vms, name)
-
 	return providerv1.SuccessResult(nil)
 }

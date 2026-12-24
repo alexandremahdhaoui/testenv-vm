@@ -16,6 +16,7 @@ package libvirt
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -26,7 +27,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func waitForReadiness(spec *providerv1.ReadinessSpec, ip string) *providerv1.OperationError {
+func waitForReadiness(ctx context.Context, spec *providerv1.ReadinessSpec, ip string) *providerv1.OperationError {
 	if spec == nil {
 		return nil
 	}
@@ -55,7 +56,7 @@ func waitForReadiness(spec *providerv1.ReadinessSpec, ip string) *providerv1.Ope
 	}
 
 	if spec.SSH != nil && spec.SSH.Enabled {
-		if err := waitForSSH(sshConfig, spec.SSH, ip); err != nil {
+		if err := waitForSSH(ctx, sshConfig, spec.SSH, ip); err != nil {
 			return err
 		}
 		log.Printf("SSH readiness check passed for %s (fingerprint=%s)", ip, fingerprint)
@@ -66,13 +67,13 @@ func waitForReadiness(spec *providerv1.ReadinessSpec, ip string) *providerv1.Ope
 		if spec.SSH == nil || !spec.SSH.Enabled {
 			return providerv1.NewInvalidSpecError("cloud-init readiness check requires SSH readiness to be enabled")
 		}
-		if err := waitForCloudInit(sshConfig, fingerprint, spec.CloudInit, spec.SSH, ip); err != nil {
+		if err := waitForCloudInit(ctx, sshConfig, fingerprint, spec.CloudInit, spec.SSH, ip); err != nil {
 			return err
 		}
 	}
 
 	if spec.TCP != nil && spec.TCP.Port > 0 {
-		if err := waitForTCP(spec.TCP, ip); err != nil {
+		if err := waitForTCP(ctx, spec.TCP, ip); err != nil {
 			return err
 		}
 	}
@@ -103,7 +104,7 @@ func verifySSHSession(sshConfig *ssh.ClientConfig, ip string) {
 	log.Printf("SSH verification whoami=%q for %s", out.String(), ip)
 }
 
-func waitForTCP(spec *providerv1.TCPReadinessSpec, ip string) *providerv1.OperationError {
+func waitForTCP(ctx context.Context, spec *providerv1.TCPReadinessSpec, ip string) *providerv1.OperationError {
 	timeout, specErr := readinessTimeout("tcp", spec.Timeout, 3*time.Minute)
 	if specErr != nil {
 		return specErr
@@ -114,14 +115,14 @@ func waitForTCP(spec *providerv1.TCPReadinessSpec, ip string) *providerv1.Operat
 	}
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", spec.Port))
 	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 		if err == nil {
 			_ = conn.Close()
 			log.Printf("TCP readiness check passed for %s", addr)
 			return nil
 		}
-		time.Sleep(2 * time.Second)
+		pause(ctx, 2*time.Second)
 	}
 	return providerv1.NewTimeoutError(fmt.Sprintf("tcp readiness on %s after %s", addr, timeout))
 }
@@ -150,7 +151,7 @@ func ipResolutionBudget(readiness *providerv1.ReadinessSpec) (time.Duration, *pr
 	return 60 * time.Second, nil
 }
 
-func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, ip string) *providerv1.OperationError {
+func waitForSSH(ctx context.Context, sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, ip string) *providerv1.OperationError {
 	timeout, err := time.ParseDuration(spec.Timeout)
 	if err != nil {
 		return providerv1.NewInvalidSpecError(fmt.Sprintf("invalid SSH readiness timeout %q: %v", spec.Timeout, err))
@@ -162,7 +163,7 @@ func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, 
 
 	var lastErr error
 	attempt := 0
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		attempt++
 		conn, dialErr := ssh.Dial("tcp", addr, sshConfig)
 		if dialErr == nil {
@@ -171,7 +172,7 @@ func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, 
 				log.Printf("SSH check attempt %d: dial OK but session failed for %s: %v", attempt, ip, sessErr)
 				_ = conn.Close()
 				lastErr = sessErr
-				time.Sleep(pollInterval)
+				pause(ctx, pollInterval)
 				continue
 			}
 			var out bytes.Buffer
@@ -182,7 +183,7 @@ func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, 
 			if runErr != nil {
 				log.Printf("SSH check attempt %d: dial+session OK but command failed for %s: %v", attempt, ip, runErr)
 				lastErr = runErr
-				time.Sleep(pollInterval)
+				pause(ctx, pollInterval)
 				continue
 			}
 			log.Printf("SSH check attempt %d: fully verified for %s (output=%q)", attempt, ip, out.String())
@@ -192,7 +193,7 @@ func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, 
 		if attempt <= 3 || attempt%10 == 0 {
 			log.Printf("SSH check attempt %d: dial failed for %s: %v", attempt, ip, dialErr)
 		}
-		time.Sleep(pollInterval)
+		pause(ctx, pollInterval)
 	}
 
 	return providerv1.NewProviderError(
@@ -201,7 +202,7 @@ func waitForSSH(sshConfig *ssh.ClientConfig, spec *providerv1.SSHReadinessSpec, 
 	)
 }
 
-func waitForCloudInit(sshConfig *ssh.ClientConfig, fingerprint string, ciSpec *providerv1.CloudInitReadinessSpec, sshSpec *providerv1.SSHReadinessSpec, ip string) *providerv1.OperationError {
+func waitForCloudInit(ctx context.Context, sshConfig *ssh.ClientConfig, fingerprint string, ciSpec *providerv1.CloudInitReadinessSpec, sshSpec *providerv1.SSHReadinessSpec, ip string) *providerv1.OperationError {
 	timeout, err := time.ParseDuration(ciSpec.Timeout)
 	if err != nil {
 		return providerv1.NewInvalidSpecError(fmt.Sprintf("invalid cloud-init readiness timeout %q: %v", ciSpec.Timeout, err))
@@ -217,13 +218,13 @@ func waitForCloudInit(sshConfig *ssh.ClientConfig, fingerprint string, ciSpec *p
 
 	var lastErr error
 	attempt := 0
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		attempt++
 		conn, dialErr := ssh.Dial("tcp", addr, sshConfig)
 		if dialErr != nil {
 			log.Printf("Cloud-init check attempt %d: SSH dial failed for %s: %v", attempt, ip, dialErr)
 			lastErr = dialErr
-			time.Sleep(pollInterval)
+			pause(ctx, pollInterval)
 			continue
 		}
 
@@ -232,14 +233,16 @@ func waitForCloudInit(sshConfig *ssh.ClientConfig, fingerprint string, ciSpec *p
 			_ = conn.Close()
 			log.Printf("Cloud-init check attempt %d: SSH session failed for %s: %v", attempt, ip, sessErr)
 			lastErr = sessErr
-			time.Sleep(pollInterval)
+			pause(ctx, pollInterval)
 			continue
 		}
 
 		var stderrBuf bytes.Buffer
 		session.Stderr = &stderrBuf
 
+		keepSession := context.AfterFunc(ctx, func() { _ = conn.Close() })
 		runErr := session.Run(cmd)
+		keepSession()
 		_ = session.Close()
 		_ = conn.Close()
 
@@ -249,7 +252,7 @@ func waitForCloudInit(sshConfig *ssh.ClientConfig, fingerprint string, ciSpec *p
 		}
 		lastErr = fmt.Errorf("%w (stderr: %s)", runErr, stderrBuf.String())
 		log.Printf("Cloud-init check attempt %d: command failed for %s: %v", attempt, ip, lastErr)
-		time.Sleep(pollInterval)
+		pause(ctx, pollInterval)
 	}
 
 	return providerv1.NewProviderError(

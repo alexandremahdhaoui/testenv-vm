@@ -17,6 +17,7 @@
 package libvirt
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -469,7 +470,7 @@ func TestIntegration_VMLifecycle(t *testing.T) {
 	keyState := keyResult.Resource.(*providerv1.KeyState)
 
 	t.Run("AVMWithNoConsoleOutputPathIsRefusedByName", func(t *testing.T) {
-		result := provider.VMCreate(&providerv1.VMCreateRequest{
+		result := provider.VMCreate(context.Background(), &providerv1.VMCreateRequest{
 			Name: vmName + "-no-console",
 			Spec: providerv1.VMSpec{
 				Network: networkName,
@@ -513,7 +514,7 @@ func TestIntegration_VMLifecycle(t *testing.T) {
 			ConsoleOutput: consoleOutput,
 		}
 
-		result := provider.VMCreate(req)
+		result := provider.VMCreate(context.Background(), req)
 		if !result.Success {
 			t.Fatalf("VMCreate failed: %v", result.Error)
 		}
@@ -686,7 +687,7 @@ func TestIntegration_NetworkDeletionBlockedByVM(t *testing.T) {
 		},
 		ConsoleOutput: consoleOutputFor(provider, vmName),
 	}
-	vmResult := provider.VMCreate(vmReq)
+	vmResult := provider.VMCreate(context.Background(), vmReq)
 	if !vmResult.Success {
 		provider.NetworkDelete(networkName)
 		t.Fatalf("VMCreate failed: %v", vmResult.Error)
@@ -765,7 +766,7 @@ func TestIntegration_KeyDeletionBlockedByVM(t *testing.T) {
 		},
 		ConsoleOutput: consoleOutputFor(provider, vmName),
 	}
-	vmResult := provider.VMCreate(vmReq)
+	vmResult := provider.VMCreate(context.Background(), vmReq)
 	if !vmResult.Success {
 		provider.NetworkDelete(networkName)
 		provider.KeyDelete(keyName)
@@ -940,7 +941,7 @@ func TestIntegration_CloudInitVerification(t *testing.T) {
 		ConsoleOutput: consoleOutputFor(provider, vmName),
 	}
 
-	vmResult := provider.VMCreate(vmReq)
+	vmResult := provider.VMCreate(context.Background(), vmReq)
 	if !vmResult.Success {
 		provider.NetworkDelete(networkName)
 		provider.KeyDelete(keyName)

@@ -15,6 +15,7 @@
 package libvirt
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ import (
 
 type domainHandle = libvirt.Domain
 
-func resolveIP(conn *libvirt.Libvirt, networkName, macAddress string, timeout time.Duration) (string, error) {
+func resolveIP(ctx context.Context, conn *libvirt.Libvirt, networkName, macAddress string, timeout time.Duration) (string, error) {
 	net, err := conn.NetworkLookupByName(networkName)
 	if err != nil {
 		return "", fmt.Errorf("network not found: %s", networkName)
@@ -36,7 +37,7 @@ func resolveIP(conn *libvirt.Libvirt, networkName, macAddress string, timeout ti
 	deadline := time.Now().Add(timeout)
 	pollInterval := 2 * time.Second
 
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		leases, _, err := conn.NetworkGetDhcpLeases(net, libvirt.OptString{}, 0, 0)
 		if err == nil {
 			for _, lease := range leases {
@@ -50,7 +51,7 @@ func resolveIP(conn *libvirt.Libvirt, networkName, macAddress string, timeout ti
 			}
 		}
 
-		time.Sleep(pollInterval)
+		pause(ctx, pollInterval)
 	}
 
 	return "", fmt.Errorf("DHCP lease not found for MAC %s on network %s within %v", macAddress, networkName, timeout)

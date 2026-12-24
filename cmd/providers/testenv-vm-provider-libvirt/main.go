@@ -279,7 +279,7 @@ func makeNetworkDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.Ca
 func makeVMCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_create called: name=%s", input.Name)
-		result := p.VMCreate(&input)
+		result := p.VMCreate(ctx, &input)
 		mcpResult, artifact := toMCPResult(result)
 		return mcpResult, artifact, nil
 	}

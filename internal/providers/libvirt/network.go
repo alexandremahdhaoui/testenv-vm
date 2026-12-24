@@ -23,13 +23,15 @@ import (
 )
 
 func (p *Provider) NetworkCreate(req *providerv1.NetworkCreateRequest) *providerv1.OperationResult {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if _, exists := p.networks[req.Name]; exists {
-		return providerv1.ErrorResult(providerv1.NewAlreadyExistsError("network", req.Name))
+	if opErr := p.reserveNetwork(req.Name); opErr != nil {
+		return providerv1.ErrorResult(opErr)
 	}
+	result := p.startNetwork(req)
+	p.settleNetwork(req.Name, result)
+	return result
+}
 
+func (p *Provider) startNetwork(req *providerv1.NetworkCreateRequest) *providerv1.OperationResult {
 	if existingNet, err := p.conn.NetworkLookupByName(req.Name); err == nil {
 		_ = p.conn.NetworkDestroy(existingNet)
 		_ = p.conn.NetworkUndefine(existingNet)
@@ -106,7 +108,7 @@ func (p *Provider) NetworkCreate(req *providerv1.NetworkCreateRequest) *provider
 		return providerv1.ErrorResult(providerv1.NewProviderError("failed to start network: "+err.Error(), true))
 	}
 
-	state := &providerv1.NetworkState{
+	return providerv1.SuccessResult(&providerv1.NetworkState{
 		Name:          req.Name,
 		Kind:          kind,
 		Status:        "active",
@@ -114,10 +116,7 @@ func (p *Provider) NetworkCreate(req *providerv1.NetworkCreateRequest) *provider
 		CIDR:          cidr,
 		InterfaceName: bridgeName,
 		UUID:          formatUUID(net.UUID),
-	}
-
-	p.networks[req.Name] = state
-	return providerv1.SuccessResult(state)
+	})
 }
 
 func (p *Provider) NetworkGet(name string) *providerv1.OperationResult {
@@ -145,25 +144,15 @@ func (p *Provider) NetworkList(filter map[string]any) *providerv1.OperationResul
 }
 
 func (p *Provider) NetworkDelete(name string) *providerv1.OperationResult {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	_, exists := p.networks[name]
-
-	if exists {
-		for _, vm := range p.vms {
-			if vmUsesNetwork(vm, name) {
-				return providerv1.ErrorResult(providerv1.NewResourceBusyError("network", name))
-			}
-		}
+	network, opErr := p.reserveNetworkDeletion(name)
+	if opErr != nil {
+		return providerv1.ErrorResult(opErr)
 	}
-
-	if err := p.removeNetwork(name); err != nil {
+	err := p.removeNetwork(name)
+	p.settleNetworkDeletion(name, network, err)
+	if err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
-
-	delete(p.networks, name)
-
 	return providerv1.SuccessResult(nil)
 }
 
