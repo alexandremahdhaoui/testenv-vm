@@ -133,7 +133,7 @@ testenv-vm exposes 3 engine-level MCP tools and 13 MCP tools per provider.
 
 | Package        | Description                                                              |
 |----------------|--------------------------------------------------------------------------|
-| `orchestrator` | DAG-based resource orchestration: dependency resolution, parallel phases, rollback |
+| `orchestrator` | DAG-based resource orchestration: needs of each resource, parallel start and deletion, rollback |
 | `client`       | SSH client for VM operations: command execution, file transfer, provisioning |
 | `provider`     | MCP client manager: starts provider processes, routes operations         |
 | `spec`         | Spec parsing, 2-phase validation, Go template rendering                  |
