@@ -15,16 +15,19 @@
 package libvirt
 
 import (
+	"bytes"
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
-// CloudInitConfig holds configuration for cloud-init.
 type CloudInitConfig struct {
 	VMName          string
 	Hostname        string
@@ -33,107 +36,134 @@ type CloudInitConfig struct {
 	WriteFiles      []providerv1.WriteFileSpec
 	Runcmd          []string
 	NetworkConfig   *providerv1.CloudInitNetworkConfig
-	MatchedKeyNames []string // Names of provider keys that match SSH authorized keys
+	MatchedKeyNames []string
 }
 
-// generateMetaData generates the cloud-init meta-data file content.
+type metaData struct {
+	InstanceID    string `yaml:"instance-id"`
+	Hostname      string `yaml:"hostname"`
+	LocalHostname string `yaml:"local-hostname"`
+}
+
+type userData struct {
+	Users      []userDataUser `yaml:"users"`
+	Packages   []string       `yaml:"packages,omitempty"`
+	WriteFiles []userDataFile `yaml:"write_files,omitempty"`
+	Runcmd     []any          `yaml:"runcmd"`
+}
+
+type userDataUser struct {
+	Name              string       `yaml:"name"`
+	Sudo              []*yaml.Node `yaml:"sudo,flow"`
+	Shell             string       `yaml:"shell"`
+	SSHAuthorizedKeys []string     `yaml:"ssh-authorized-keys,omitempty"`
+}
+
+type userDataFile struct {
+	Path        string     `yaml:"path"`
+	Content     *yaml.Node `yaml:"content"`
+	Permissions *yaml.Node `yaml:"permissions,omitempty"`
+}
+
+type networkConfig struct {
+	Version   int                     `yaml:"version"`
+	Ethernets map[string]ethernetCard `yaml:"ethernets"`
+}
+
+type ethernetCard struct {
+	Match       *cardMatch   `yaml:"match,omitempty"`
+	DHCP4       bool         `yaml:"dhcp4"`
+	Addresses   []string     `yaml:"addresses,omitempty"`
+	Routes      []route      `yaml:"routes,omitempty"`
+	Nameservers *nameservers `yaml:"nameservers,omitempty"`
+}
+
+type cardMatch struct {
+	Name string `yaml:"name"`
+}
+
+type route struct {
+	To  string `yaml:"to"`
+	Via string `yaml:"via"`
+}
+
+type nameservers struct {
+	Addresses []string `yaml:"addresses"`
+}
+
+func mustYAML(document any) string {
+	var buffer bytes.Buffer
+	encoder := yaml.NewEncoder(&buffer)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(document); err != nil {
+		panic(fmt.Sprintf("encoding a cloud-init document of plain text fields: %v", err))
+	}
+	return buffer.String()
+}
+
+func singleQuoted(text string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text, Style: yaml.SingleQuotedStyle}
+}
+
+func linesNode(text string) *yaml.Node {
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	style := yaml.LiteralStyle
+	if text == "" || strings.ContainsAny(text[:1], " \t\n") {
+		style = yaml.DoubleQuotedStyle
+	}
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text, Style: style}
+}
+
+func commandText(command string) any {
+	if strings.Contains(command, "\n") {
+		return linesNode(command)
+	}
+	return command
+}
+
 func generateMetaData(config *CloudInitConfig) string {
-	hostname := config.Hostname
-	if hostname == "" {
-		hostname = config.VMName
-	}
-	return fmt.Sprintf(`instance-id: %s
-hostname: %s
-local-hostname: %s
-`, config.VMName, hostname, hostname)
+	hostname := cmp.Or(config.Hostname, config.VMName)
+	return mustYAML(metaData{InstanceID: config.VMName, Hostname: hostname, LocalHostname: hostname})
 }
 
-// generateUserData generates the cloud-init user-data file content.
 func generateUserData(config *CloudInitConfig) string {
-	var sb strings.Builder
+	document := userData{Packages: config.Packages}
 
-	sb.WriteString("#cloud-config\n\n")
-
-	// User configuration
-	if len(config.Users) > 0 {
-		sb.WriteString("users:\n")
-		for _, user := range config.Users {
-			fmt.Fprintf(&sb, "  - name: %s\n", user.Name)
-			// Sudo (default: ALL=(ALL) NOPASSWD:ALL)
-			sudo := user.Sudo
-			if sudo == "" {
-				sudo = "ALL=(ALL) NOPASSWD:ALL"
-			}
-			fmt.Fprintf(&sb, "    sudo: ['%s']\n", sudo)
-			// Shell (default: /bin/bash)
-			shell := user.Shell
-			if shell == "" {
-				shell = "/bin/bash"
-			}
-			fmt.Fprintf(&sb, "    shell: %s\n", shell)
-			// SSH authorized keys
-			if len(user.SSHAuthorizedKeys) > 0 {
-				sb.WriteString("    ssh-authorized-keys:\n")
-				for _, key := range user.SSHAuthorizedKeys {
-					fmt.Fprintf(&sb, "      - %s\n", strings.TrimSpace(key))
-				}
-			}
+	users := config.Users
+	if len(users) == 0 {
+		users = []providerv1.UserSpec{{Name: "ubuntu"}}
+	}
+	for _, user := range users {
+		entry := userDataUser{
+			Name:  user.Name,
+			Sudo:  []*yaml.Node{singleQuoted(cmp.Or(user.Sudo, "ALL=(ALL) NOPASSWD:ALL"))},
+			Shell: cmp.Or(user.Shell, "/bin/bash"),
 		}
-	} else {
-		// Default user if none specified
-		sb.WriteString("users:\n")
-		sb.WriteString("  - name: ubuntu\n")
-		sb.WriteString("    sudo: ['ALL=(ALL) NOPASSWD:ALL']\n")
-		sb.WriteString("    shell: /bin/bash\n")
+		for _, key := range user.SSHAuthorizedKeys {
+			entry.SSHAuthorizedKeys = append(entry.SSHAuthorizedKeys, strings.TrimSpace(key))
+		}
+		document.Users = append(document.Users, entry)
 	}
 
-	// Packages
-	if len(config.Packages) > 0 {
-		sb.WriteString("\npackages:\n")
-		for _, pkg := range config.Packages {
-			fmt.Fprintf(&sb, "  - %s\n", pkg)
+	for _, file := range config.WriteFiles {
+		entry := userDataFile{Path: file.Path, Content: linesNode(file.Content)}
+		if file.Permissions != "" {
+			entry.Permissions = singleQuoted(file.Permissions)
 		}
+		document.WriteFiles = append(document.WriteFiles, entry)
 	}
 
-	// Write files
-	if len(config.WriteFiles) > 0 {
-		sb.WriteString("\nwrite_files:\n")
-		for _, wf := range config.WriteFiles {
-			fmt.Fprintf(&sb, "  - path: %s\n", wf.Path)
-			sb.WriteString("    content: |\n")
-			// Indent each line of content by 6 spaces
-			for _, line := range strings.Split(wf.Content, "\n") {
-				fmt.Fprintf(&sb, "      %s\n", line)
-			}
-			if wf.Permissions != "" {
-				fmt.Fprintf(&sb, "    permissions: '%s'\n", wf.Permissions)
-			}
-		}
+	for _, command := range config.Runcmd {
+		document.Runcmd = append(document.Runcmd, commandText(command))
 	}
+	document.Runcmd = append(document.Runcmd, "touch /var/lib/cloud/instance/boot-finished")
 
-	// Run commands (always include boot-finished marker)
-	sb.WriteString("\nruncmd:\n")
-	for _, cmd := range config.Runcmd {
-		if strings.Contains(cmd, "\n") {
-			// Multiline commands need YAML literal block scalar syntax
-			sb.WriteString("  - |\n")
-			for _, line := range strings.Split(strings.TrimRight(cmd, "\n"), "\n") {
-				fmt.Fprintf(&sb, "    %s\n", line)
-			}
-		} else {
-			fmt.Fprintf(&sb, "  - %s\n", cmd)
-		}
-	}
-	sb.WriteString("  - touch /var/lib/cloud/instance/boot-finished\n")
-
-	return sb.String()
+	return "#cloud-config\n\n" + mustYAML(document)
 }
 
-// generateNetworkConfig generates the cloud-init network-config file content.
-// Uses netplan version 2 format with broad interface matching for reliability.
-// If a custom network config is provided, it will be used instead of the default DHCP config.
 func generateNetworkConfig(config *providerv1.CloudInitNetworkConfig) string {
-	// If no custom config provided, use default DHCP on all ethernet interfaces
 	if config == nil || len(config.Ethernets) == 0 {
 		return `version: 2
 ethernets:
@@ -148,77 +178,36 @@ ethernets:
 `
 	}
 
-	// Generate custom network config
-	var sb strings.Builder
-	sb.WriteString("version: 2\n")
-	sb.WriteString("ethernets:\n")
-
+	document := networkConfig{Version: 2, Ethernets: map[string]ethernetCard{}}
 	for i, eth := range config.Ethernets {
-		// Use interface name or generate a unique identifier
-		ifaceName := eth.Name
-		if ifaceName == "" {
-			ifaceName = fmt.Sprintf("eth%d", i)
+		name := cmp.Or(eth.Name, fmt.Sprintf("eth%d", i))
+		card := ethernetCard{DHCP4: true}
+		if strings.Contains(name, "*") {
+			card.Match = &cardMatch{Name: name}
+			name = sanitizeInterfaceName(name)
 		}
-
-		// Check if name contains wildcards
-		hasWildcard := strings.Contains(ifaceName, "*")
-
-		if hasWildcard {
-			// Use match syntax for wildcard patterns
-			fmt.Fprintf(&sb, "  %s:\n", sanitizeInterfaceName(ifaceName))
-			sb.WriteString("    match:\n")
-			fmt.Fprintf(&sb, "      name: \"%s\"\n", ifaceName)
-		} else {
-			// Direct interface name
-			fmt.Fprintf(&sb, "  %s:\n", ifaceName)
-		}
-
-		// DHCP or static
-		if eth.DHCP4 != nil && *eth.DHCP4 {
-			sb.WriteString("    dhcp4: true\n")
-		} else if len(eth.Addresses) > 0 {
-			sb.WriteString("    dhcp4: false\n")
-			sb.WriteString("    addresses:\n")
-			for _, addr := range eth.Addresses {
-				fmt.Fprintf(&sb, "      - %s\n", addr)
-			}
-
-			// Routes/gateway
+		if usesDHCP := eth.DHCP4 != nil && *eth.DHCP4; !usesDHCP && len(eth.Addresses) > 0 {
+			card.DHCP4 = false
+			card.Addresses = eth.Addresses
 			if eth.Gateway4 != "" {
-				sb.WriteString("    routes:\n")
-				sb.WriteString("      - to: default\n")
-				fmt.Fprintf(&sb, "        via: %s\n", eth.Gateway4)
+				card.Routes = []route{{To: "default", Via: eth.Gateway4}}
 			}
-
-			// Nameservers
 			if eth.Nameservers != nil && len(eth.Nameservers.Addresses) > 0 {
-				sb.WriteString("    nameservers:\n")
-				sb.WriteString("      addresses:\n")
-				for _, ns := range eth.Nameservers.Addresses {
-					fmt.Fprintf(&sb, "        - %s\n", ns)
-				}
+				card.Nameservers = &nameservers{Addresses: eth.Nameservers.Addresses}
 			}
-		} else {
-			// Default to DHCP if no addresses specified
-			sb.WriteString("    dhcp4: true\n")
 		}
+		document.Ethernets[name] = card
 	}
-
-	return sb.String()
+	return mustYAML(document)
 }
 
-// sanitizeInterfaceName creates a valid netplan key from an interface pattern
 func sanitizeInterfaceName(name string) string {
-	// Replace wildcards with descriptive text
 	result := strings.ReplaceAll(name, "*", "all")
-	// Replace other invalid chars
 	result = strings.ReplaceAll(result, "-", "_")
 	return result
 }
 
-// generateCloudInitISO generates a cloud-init ISO file.
 func generateCloudInitISO(config *CloudInitConfig, outputPath, isoTool string) error {
-	// Create temp directory
 	tmpDir, err := os.MkdirTemp("", "cidata-")
 	if err != nil {
 		return fmt.Errorf("failed to create temp directory: %w", err)
@@ -227,26 +216,21 @@ func generateCloudInitISO(config *CloudInitConfig, outputPath, isoTool string) e
 		_ = os.RemoveAll(tmpDir)
 	}()
 
-	// Write meta-data
 	metaDataPath := filepath.Join(tmpDir, "meta-data")
 	if err := os.WriteFile(metaDataPath, []byte(generateMetaData(config)), 0644); err != nil {
 		return fmt.Errorf("failed to write meta-data: %w", err)
 	}
 
-	// Write user-data
 	userDataPath := filepath.Join(tmpDir, "user-data")
 	if err := os.WriteFile(userDataPath, []byte(generateUserData(config)), 0644); err != nil {
 		return fmt.Errorf("failed to write user-data: %w", err)
 	}
 
-	// Write network-config
 	networkConfigPath := filepath.Join(tmpDir, "network-config")
 	if err := os.WriteFile(networkConfigPath, []byte(generateNetworkConfig(config.NetworkConfig)), 0644); err != nil {
 		return fmt.Errorf("failed to write network-config: %w", err)
 	}
 
-	// Generate ISO
-	// Different tools have slightly different invocations
 	var cmd *exec.Cmd
 	if strings.Contains(isoTool, "xorriso") {
 		cmd = exec.Command(isoTool,
@@ -271,7 +255,6 @@ func generateCloudInitISO(config *CloudInitConfig, outputPath, isoTool string) e
 	return nil
 }
 
-// cloudInitConfigFromVMSpec extracts cloud-init configuration from a VM spec.
 func cloudInitConfigFromVMSpec(vmName string, spec *providerv1.VMSpec, keys map[string]*providerv1.KeyState) *CloudInitConfig {
 	config := &CloudInitConfig{
 		VMName:          vmName,
@@ -287,14 +270,13 @@ func cloudInitConfigFromVMSpec(vmName string, spec *providerv1.VMSpec, keys map[
 		config.NetworkConfig = spec.CloudInit.NetworkConfig
 	}
 
-	// Match SSH authorized keys against provider keys
 	for _, user := range config.Users {
 		for _, sshKey := range user.SSHAuthorizedKeys {
 			sshKeyTrimmed := strings.TrimSpace(sshKey)
 			for keyName, keyState := range keys {
 				if strings.TrimSpace(keyState.PublicKey) == sshKeyTrimmed {
 					config.MatchedKeyNames = append(config.MatchedKeyNames, keyName)
-					break // Each SSH key matches at most one provider key
+					break
 				}
 			}
 		}
