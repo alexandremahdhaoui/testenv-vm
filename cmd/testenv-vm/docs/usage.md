@@ -52,7 +52,8 @@ testenv:
             baseImage: "{{ .DefaultBaseImage }}"
             size: 20G
           boot:
-            order: [hd]
+            order:
+              - hd
           cloudInit:
             hostname: worker
             users:
@@ -68,7 +69,7 @@ The provider `engine` line keeps `go://` because `pkg/provider/manager.go` resol
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `stateDir` | string | Directory for persisting environment state |
+| `stateDir` | string | Directory of the records. Choose one that no cleanup empties, so not below `/tmp` |
 | `artifactDir` | string | Directory for storing artifacts (keys, logs) |
 | `cleanupOnFailure` | bool | Clean up resources on failure (default: true) |
 | `imageCacheDir` | string | Directory for caching VM base images |
@@ -128,10 +129,13 @@ vms:
         baseImage: "{{ .Images.ubuntu.Path }}"
         size: 20G
       boot:
-        order: [hd]
+        order:
+          - hd
       cloudInit:
         hostname: my-vm
-        packages: [curl, jq]
+        packages:
+          - curl
+          - jq
         users:
           - name: testuser
             sshAuthorizedKeys:
@@ -143,10 +147,13 @@ All resources start at the same time, and each one waits only for the resources 
 ```yaml
 vms:
   - name: boot-server
-    spec: { ... }
+    spec:
+      memory: 1024
   - name: boot-client
-    dependsOn: [boot-server]
-    spec: { ... }
+    dependsOn:
+      - boot-server
+    spec:
+      memory: 1024
 ```
 
 A needed VM counts as ready when its `readiness` checks pass, or without checks when it has an address. The deletion runs in the other direction. The first failure and Ctrl-C stop the create and delete what exists. A second Ctrl-C ends testenv-vm at once, and the record stays for a later `delete`. The log names the plan, the need that each resource waited for, and the longest path.
@@ -155,7 +162,7 @@ Every VM logs its serial console to `console/<vm>.log` in the testenv artifact d
 
 ### Booting an ISO
 
-`cdrom` attaches an ISO as the first cdrom device. `boot.order: [cdrom]` boots it. A VM with a cdrom and no `baseImage` gets an empty qcow2 disk of the declared size. `readiness.tcp` waits for a port on the address the DHCP lease reveals.
+`cdrom` attaches an ISO as the first cdrom device. The entry `cdrom` in `boot.order` boots it. A VM with a cdrom and no `baseImage` gets an empty qcow2 disk of the declared size. `readiness.tcp` waits for a port on the address the DHCP lease reveals.
 
 ```yaml
 images:
@@ -178,7 +185,8 @@ vms:
         size: 10G
       cdrom: "{{ .Images.talos-metal-amd64.Path }}"
       boot:
-        order: [cdrom]
+        order:
+          - cdrom
       readiness:
         tcp:
           port: 50000
@@ -213,7 +221,8 @@ vms:
         baseImage: "{{ .Images.openwrt-x86-64.Path }}"
         size: 1G
       boot:
-        order: [hd]
+        order:
+          - hd
       readiness:
         tcp:
           address: "192.168.1.1"
@@ -259,9 +268,12 @@ Some providers can never delete a resource, for example because the machine that
 
 1. Delete the resources that the error names by hand.
 2. Remove the record file that the error names.
-3. Delete the environment again. testenv-vm then has nothing to do and reports success.
+3. Delete the environment again. testenv-vm then has nothing to do and reports success. An environment of an older testenv-vm also needs its entry removed from the artifact store of forge.
 
-`delete` refuses an environment when its metadata has no `testenv-vm.stateDir` and no record exists. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
+`delete` refuses an environment in two cases, and the error lists the resources that may still exist with the names that the provider knows:
+
+- The metadata of the environment has no `testenv-vm.stateDir`, and no record exists. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
+- The directory `{stateDir}/state` is lost, for example after a cleanup of `/tmp`. Delete the resources by hand, and remove the entry of the environment from the artifact store of forge.
 
 ## Environment Variables
 

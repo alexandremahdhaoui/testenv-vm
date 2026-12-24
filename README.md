@@ -35,11 +35,13 @@ engines:
               engine: go://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
           keys:
             - name: vm-ssh
-              spec: { type: ed25519 }
+              spec:
+                type: ed25519
           networks:
             - name: test-net
               kind: bridge
-              spec: { cidr: "192.168.100.1/24" }
+              spec:
+                cidr: 192.168.100.1/24
           vms:
             - name: test-vm
               spec:
@@ -49,7 +51,8 @@ engines:
                 cloudInit:
                   users:
                     - name: ubuntu
-                      sshAuthorizedKeys: ["{{ .Keys.vm-ssh.PublicKey }}"]
+                      sshAuthorizedKeys:
+                        - "{{ .Keys.vm-ssh.PublicKey }}"
 ```
 
 The provider `engine` line keeps `go://` because `pkg/provider/manager.go` resolves that prefix itself and takes `go://` or a binary path only.
@@ -177,7 +180,11 @@ networks:
 vms:
   - name: pxe-client
     spec:
-      boot: { order: [network, hd], firmware: bios }
+      boot:
+        order:
+          - network
+          - hd
+        firmware: bios
 ```
 
 ## FAQ

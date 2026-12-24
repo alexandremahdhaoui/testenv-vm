@@ -145,9 +145,11 @@ Orchestrator                          Provider MCP Server
 
 ```
 Example Environment:
-  keys: [vm-ssh]
-  networks: [bridge, libvirt-net (attachTo: bridge), dnsmasq (attachTo: bridge)]
-  vms: [test-vm (network: libvirt-net, cloudInit.sshKeys: vm-ssh)]
+  key vm-ssh
+  network bridge
+  network libvirt-net, attached to bridge
+  network dnsmasq, attached to bridge
+  VM test-vm on network libvirt-net, its cloud-init names key vm-ssh
 
 Dependency Graph:
                     +----------+
@@ -561,7 +563,8 @@ build:
     src: ./cmd/testenv-vm
     dest: ./build/bin
     engine: go://go-build
-    depends: [generate-testenv-vm]
+    depends:
+      - generate-testenv-vm
 
   - name: testenv-vm-provider-stub
     src: ./cmd/providers/testenv-vm-provider-stub
@@ -641,7 +644,8 @@ testenv:
               baseImage: "{{ .Images.ubuntu.Path }}"
               size: 20G
             boot:
-              order: [hd]
+              order:
+                - hd
               firmware: bios
             cloudInit:
               hostname: test-vm
