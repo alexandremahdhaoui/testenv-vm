@@ -62,6 +62,8 @@ func getEnvOrDefault(key, defaultValue string) string {
 
 func Create(ctx context.Context, input engineframework.CreateInput, spec *v1.Spec) (*engineframework.TestEnvArtifact, error) {
 	log.Printf("Handling create request: testID=%s, stage=%s", input.TestID, input.Stage)
+	ctx, done := untilInterrupted(ctx)
+	defer done()
 
 	recordDir, providerDir, err := stateDirsForCreate(spec.StateDir)
 	if err != nil {

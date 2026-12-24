@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
@@ -123,6 +124,7 @@ func NewClient(cmd *exec.Cmd) (*Client, error) {
 		return nil, fmt.Errorf("failed to get stdout pipe: %w", err)
 	}
 
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()

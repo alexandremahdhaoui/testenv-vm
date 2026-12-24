@@ -24,6 +24,8 @@ import (
 
 func Delete(ctx context.Context, input engineframework.DeleteInput, _ *v1.Spec) error {
 	log.Printf("Handling delete request: testID=%s", input.TestID)
+	ctx, done := untilInterrupted(ctx)
+	defer done()
 
 	recordDir, providerDir, err := stateDirsForDelete(input)
 	if err != nil {
