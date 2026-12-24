@@ -110,6 +110,8 @@ networks:
         rangeEnd: 192.168.100.100
 ```
 
+Every environment moves each network with a `cidr` of /24 or smaller to an address range of its own, so two environments can run at the same time. The cloud-init texts and addresses of the VMs move with the network. A network keeps its declared range when `readiness.tcp.address` of a VM names an address in it, because such a guest holds a fixed address. A network wider than /24 keeps its range too.
+
 ### VMs
 
 Virtual machines with cloud-init configuration.
