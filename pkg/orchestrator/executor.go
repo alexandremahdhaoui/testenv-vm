@@ -474,6 +474,12 @@ func (e *Executor) findImageSpec(spec *v1.Spec, name string) (*v1.ImageResource,
 	return nil, fmt.Errorf("image resource %q not found in spec", name)
 }
 
+func (e *Executor) renderTemplates(resource any, templateCtx *specpkg.TemplateContext) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return specpkg.RenderSpec(resource, templateCtx)
+}
+
 func (e *Executor) renderKeySpec(original *v1.KeyResource, templateCtx *specpkg.TemplateContext) (*v1.KeyResource, error) {
 	data, err := json.Marshal(original)
 	if err != nil {
@@ -484,7 +490,7 @@ func (e *Executor) renderKeySpec(original *v1.KeyResource, templateCtx *specpkg.
 		return nil, err
 	}
 
-	if err := specpkg.RenderSpec(&copy, templateCtx); err != nil {
+	if err := e.renderTemplates(&copy, templateCtx); err != nil {
 		return nil, err
 	}
 
@@ -501,7 +507,7 @@ func (e *Executor) renderNetworkSpec(original *v1.NetworkResource, templateCtx *
 		return nil, err
 	}
 
-	if err := specpkg.RenderSpec(&copy, templateCtx); err != nil {
+	if err := e.renderTemplates(&copy, templateCtx); err != nil {
 		return nil, err
 	}
 
@@ -518,7 +524,7 @@ func (e *Executor) renderVMSpec(original *v1.VMResource, templateCtx *specpkg.Te
 		return nil, err
 	}
 
-	if err := specpkg.RenderSpec(&copy, templateCtx); err != nil {
+	if err := e.renderTemplates(&copy, templateCtx); err != nil {
 		return nil, err
 	}
 
