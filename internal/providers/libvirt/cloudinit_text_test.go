@@ -60,6 +60,37 @@ func TestTheGuestReadsEveryCommandAsItWasWritten(t *testing.T) {
 	}
 }
 
+func TestTheGuestReadsTheTextsThatYAMLGivesAMeaning(t *testing.T) {
+	texts := []string{"=", "<<", "\nstarts with a line end", "\n"}
+	for _, text := range texts {
+		config := &CloudInitConfig{
+			VMName: "v", Hostname: text, Packages: []string{text}, Runcmd: []string{text},
+			Users:      []providerv1.UserSpec{{Name: text, Shell: text}},
+			WriteFiles: []providerv1.WriteFileSpec{{Path: text}},
+		}
+		document := generateUserData(config)
+		parsed := parsedYAML(t, document)
+
+		user := parsed["users"].([]any)[0].(map[string]any)
+		file := parsed["write_files"].([]any)[0].(map[string]any)
+		command := strings.TrimSuffix(parsed["runcmd"].([]any)[0].(string), "\n")
+		if command != strings.TrimSuffix(text, "\n") {
+			t.Errorf("runcmd = %q, want %q", command, text)
+		}
+		for field, read := range map[string]any{
+			"packages": parsed["packages"].([]any)[0], "name": user["name"], "shell": user["shell"], "path": file["path"],
+			"hostname": parsedYAML(t, generateMetaData(config))["hostname"],
+		} {
+			if read != text {
+				t.Errorf("%s = %#v, want %q", field, read, text)
+			}
+		}
+		if strings.Contains(document, "- =\n") || strings.Contains(document, "- <<\n") || strings.Contains(document, "name: =\n") {
+			t.Errorf("cloud-init reads YAML 1.1, where a plain = or << is no text:\n%s", document)
+		}
+	}
+}
+
 func TestTextThatCloudInitWouldReadAsAnotherTypeIsQuoted(t *testing.T) {
 	document := generateUserData(&CloudInitConfig{VMName: "v", Runcmd: []string{"yes", "on", "12:30:45"}})
 	for _, quoted := range []string{`- "yes"`, `- "on"`, `- "12:30:45"`} {

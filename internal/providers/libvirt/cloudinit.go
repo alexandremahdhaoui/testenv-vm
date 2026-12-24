@@ -39,28 +39,38 @@ type CloudInitConfig struct {
 	MatchedKeyNames []string
 }
 
+type guestText string
+
+func (text guestText) MarshalYAML() (any, error) {
+	hasMeaning := text == "=" || text == "<<"
+	if hasMeaning || text != "" && strings.ContainsAny(string(text[:1]), " \t\n") {
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: string(text), Style: yaml.DoubleQuotedStyle}, nil
+	}
+	return string(text), nil
+}
+
 type metaData struct {
-	InstanceID    string `yaml:"instance-id"`
-	Hostname      string `yaml:"hostname"`
-	LocalHostname string `yaml:"local-hostname"`
+	InstanceID    guestText `yaml:"instance-id"`
+	Hostname      guestText `yaml:"hostname"`
+	LocalHostname guestText `yaml:"local-hostname"`
 }
 
 type userData struct {
 	Users      []userDataUser `yaml:"users"`
-	Packages   []string       `yaml:"packages,omitempty"`
+	Packages   []guestText    `yaml:"packages,omitempty"`
 	WriteFiles []userDataFile `yaml:"write_files,omitempty"`
 	Runcmd     []any          `yaml:"runcmd"`
 }
 
 type userDataUser struct {
-	Name              string       `yaml:"name"`
+	Name              guestText    `yaml:"name"`
 	Sudo              []*yaml.Node `yaml:"sudo,flow"`
-	Shell             string       `yaml:"shell"`
-	SSHAuthorizedKeys []string     `yaml:"ssh-authorized-keys,omitempty"`
+	Shell             guestText    `yaml:"shell"`
+	SSHAuthorizedKeys []guestText  `yaml:"ssh-authorized-keys,omitempty"`
 }
 
 type userDataFile struct {
-	Path        string     `yaml:"path"`
+	Path        guestText  `yaml:"path"`
 	Content     *yaml.Node `yaml:"content"`
 	Permissions *yaml.Node `yaml:"permissions,omitempty"`
 }
@@ -120,16 +130,19 @@ func commandText(command string) any {
 	if strings.Contains(command, "\n") {
 		return linesNode(command)
 	}
-	return command
+	return guestText(command)
 }
 
 func generateMetaData(config *CloudInitConfig) string {
-	hostname := cmp.Or(config.Hostname, config.VMName)
-	return mustYAML(metaData{InstanceID: config.VMName, Hostname: hostname, LocalHostname: hostname})
+	hostname := guestText(cmp.Or(config.Hostname, config.VMName))
+	return mustYAML(metaData{InstanceID: guestText(config.VMName), Hostname: hostname, LocalHostname: hostname})
 }
 
 func generateUserData(config *CloudInitConfig) string {
-	document := userData{Packages: config.Packages}
+	document := userData{}
+	for _, name := range config.Packages {
+		document.Packages = append(document.Packages, guestText(name))
+	}
 
 	users := config.Users
 	if len(users) == 0 {
@@ -137,18 +150,18 @@ func generateUserData(config *CloudInitConfig) string {
 	}
 	for _, user := range users {
 		entry := userDataUser{
-			Name:  user.Name,
+			Name:  guestText(user.Name),
 			Sudo:  []*yaml.Node{singleQuoted(cmp.Or(user.Sudo, "ALL=(ALL) NOPASSWD:ALL"))},
-			Shell: cmp.Or(user.Shell, "/bin/bash"),
+			Shell: guestText(cmp.Or(user.Shell, "/bin/bash")),
 		}
 		for _, key := range user.SSHAuthorizedKeys {
-			entry.SSHAuthorizedKeys = append(entry.SSHAuthorizedKeys, strings.TrimSpace(key))
+			entry.SSHAuthorizedKeys = append(entry.SSHAuthorizedKeys, guestText(strings.TrimSpace(key)))
 		}
 		document.Users = append(document.Users, entry)
 	}
 
 	for _, file := range config.WriteFiles {
-		entry := userDataFile{Path: file.Path, Content: linesNode(file.Content)}
+		entry := userDataFile{Path: guestText(file.Path), Content: linesNode(file.Content)}
 		if file.Permissions != "" {
 			entry.Permissions = singleQuoted(file.Permissions)
 		}
