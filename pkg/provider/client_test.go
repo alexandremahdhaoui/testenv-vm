@@ -279,12 +279,10 @@ func TestCallWithErrorResponse(t *testing.T) {
 	}
 }
 
-// TestCallWithContextTimeout tests that CallWithContext respects context deadlines.
 func TestCallWithContextTimeout(t *testing.T) {
 	client, stdinReader, _, cleanup := newTestClientWithRouter(t)
 	defer cleanup()
 
-	// Drain stdin to prevent write blocking, but never respond
 	go func() {
 		buf := make([]byte, 1024)
 		for {
@@ -295,10 +293,9 @@ func TestCallWithContextTimeout(t *testing.T) {
 		}
 	}()
 
+	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-
-	start := time.Now()
 	_, err := client.CallWithContext(ctx, "test_tool", nil)
 	elapsed := time.Since(start)
 
