@@ -69,6 +69,7 @@ func main() {
 	log.Printf("Provider starting: version=%s pid=%d", Version, os.Getpid())
 
 	if err := runMCPServer(); err != nil {
+		fmt.Fprintf(os.Stderr, "testenv-vm-provider-libvirt: %v\n", err)
 		log.Fatalf("MCP server failed: %v", err)
 	}
 }

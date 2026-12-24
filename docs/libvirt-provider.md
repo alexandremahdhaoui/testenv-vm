@@ -281,7 +281,7 @@ stdout, stderr, err := c.Run(ctx, "hostname")
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TESTENV_VM_LIBVIRT_URI` | `qemu:///session` (user) or `qemu:///system` (root) | Libvirt connection URI |
-| `TESTENV_VM_STATE_DIR` | `/tmp/testenv-vm-{uid}` (session) or `/var/lib/testenv-vm` (system) | Directory for keys, disks, ISOs |
+| `TESTENV_VM_STATE_DIR` | `/tmp/testenv-vm-{uid}`, or `/var/lib/testenv-vm` for root in system mode | Directory for keys, disks, ISOs |
 | `TESTENV_VM_IMAGE_CACHE_DIR` | `/tmp/testenv-vm-images` | Base image cache directory |
 
 **Session vs System mode:**

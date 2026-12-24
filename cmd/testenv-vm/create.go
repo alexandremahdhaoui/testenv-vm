@@ -65,7 +65,7 @@ func Create(ctx context.Context, input engineframework.CreateInput, spec *v1.Spe
 	ctx, done := untilInterrupted(ctx)
 	defer done()
 
-	recordDir, providerDir, err := stateDirsForCreate(spec.StateDir)
+	recordDir, providerDir, err := stateDirsForCreate(spec.StateDir, input.RootDir)
 	if err != nil {
 		return nil, err
 	}

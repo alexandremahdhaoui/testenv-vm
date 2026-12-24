@@ -88,31 +88,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		return nil, fmt.Errorf("failed to parse spec: %w", err)
 	}
 
-	isoConfig := newIsolationConfig(input.TestID, testenvSpec)
-	log.Printf("Isolation config: prefix=%s, ranges=%v", isoConfig.NamePrefix, isoConfig.Ranges)
-
-	templatedFields, err := spec.ValidateEarly(testenvSpec)
-	if err != nil {
-		return nil, fmt.Errorf("spec validation failed: %w", err)
-	}
-
-	dag, err := BuildDAG(testenvSpec)
-	if err != nil {
-		return nil, fmt.Errorf("planning the resources: %w", err)
-	}
-
 	artifactDir := filepath.Join(input.TmpDir, input.TestID)
-	if err := os.MkdirAll(artifactDir, 0755); err != nil {
-		return nil, fmt.Errorf("failed to create artifact directory %q: %w", artifactDir, err)
-	}
-	log.Printf("Created artifact directory: %s", artifactDir)
-
-	for _, providerCfg := range testenvSpec.Providers {
-		if err := o.manager.Start(providerCfg); err != nil {
-			return nil, fmt.Errorf("failed to start provider %q: %w", providerCfg.Name, err)
-		}
-	}
-
 	now := time.Now().UTC().Format(time.RFC3339)
 	envState := &v1.EnvironmentState{
 		ID:          input.TestID,
@@ -129,9 +105,32 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		},
 		Errors: []v1.ErrorRecord{},
 	}
-
 	if err := o.store.Save(envState); err != nil {
 		return nil, fmt.Errorf("failed to save initial state: %w", err)
+	}
+
+	isoConfig := newIsolationConfig(input.TestID, testenvSpec)
+	log.Printf("Isolation config: prefix=%s, ranges=%v", isoConfig.NamePrefix, isoConfig.Ranges)
+
+	templatedFields, err := spec.ValidateEarly(testenvSpec)
+	if err != nil {
+		return nil, fmt.Errorf("spec validation failed: %w", err)
+	}
+
+	dag, err := BuildDAG(testenvSpec)
+	if err != nil {
+		return nil, fmt.Errorf("planning the resources: %w", err)
+	}
+
+	if err := os.MkdirAll(artifactDir, 0755); err != nil {
+		return nil, fmt.Errorf("failed to create artifact directory %q: %w", artifactDir, err)
+	}
+	log.Printf("Created artifact directory: %s", artifactDir)
+
+	for _, providerCfg := range testenvSpec.Providers {
+		if err := o.manager.Start(providerCfg); err != nil {
+			return nil, fmt.Errorf("failed to start provider %q: %w", providerCfg.Name, err)
+		}
 	}
 
 	templateCtx := spec.NewTemplateContext()

@@ -32,9 +32,9 @@ const (
 
 var stateDirOfTheCaller = os.Getenv(orchestrator.StateDirVariable)
 
-func stateDirsForCreate(specStateDir string) (recordDir, providerDir string, err error) {
+func stateDirsForCreate(specStateDir, projectDir string) (recordDir, providerDir string, err error) {
 	declared := cmp.Or(stateDirOfTheCaller, specStateDir)
-	recordDir, err = filepath.Abs(cmp.Or(declared, defaultStateDir))
+	recordDir, err = filepath.Abs(cmp.Or(declared, filepath.Join(projectDir, defaultStateDir)))
 	if err != nil {
 		return "", "", fmt.Errorf("resolving the state directory %q: %w", declared, err)
 	}

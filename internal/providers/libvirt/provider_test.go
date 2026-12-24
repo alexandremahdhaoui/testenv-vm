@@ -222,3 +222,18 @@ func TestLoadConfig_CustomEnvVars(t *testing.T) {
 		t.Errorf("Expected custom StateDir, got %s", config.StateDir)
 	}
 }
+
+func TestAUserWithoutRootGetsAWritableStateDirectoryAlsoOnTheSystemConnection(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write to /var/lib")
+	}
+	t.Setenv("TESTENV_VM_LIBVIRT_URI", "qemu:///system")
+	t.Setenv("TESTENV_VM_STATE_DIR", "")
+	config, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig failed: %v", err)
+	}
+	if want := filepath.Join(os.TempDir(), fmt.Sprintf("testenv-vm-%d", os.Getuid())); config.StateDir != want {
+		t.Errorf("StateDir = %s, want %s", config.StateDir, want)
+	}
+}

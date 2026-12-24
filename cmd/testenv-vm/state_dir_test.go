@@ -318,3 +318,39 @@ func TestDeleteRefusesWhenTheDirectoryOfTheRecordsIsLost(t *testing.T) {
 		}
 	}
 }
+
+func createThatNeverStartsItsProvider(t *testing.T, workDir, rootDir string) {
+	t.Helper()
+	answer := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "create", args: map[string]any{
+		"testID": "env", "stage": "e2e", "tmpDir": t.TempDir(), "rootDir": rootDir, "metadata": map[string]string{},
+		"spec": map[string]any{
+			"providers": []any{map[string]any{"name": "stub", "engine": filepath.Join(workDir, "missing"), "default": true}},
+		},
+	}})
+	if !answer.failed {
+		t.Fatal("create succeeded without a provider")
+	}
+}
+
+func TestDeleteSucceedsAfterACreateThatFailedBeforeItsFirstResource(t *testing.T) {
+	workDir := t.TempDir()
+	createThatNeverStartsItsProvider(t, workDir, workDir)
+
+	deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(map[string]string{})})
+
+	if deleted.failed {
+		t.Fatalf("delete failed: %s", deleted.message)
+	}
+	if records := recordedEnvironments(t, filepath.Join(workDir, ".forge", "testenv-vm", "state")); len(records) != 0 {
+		t.Errorf("delete left %v", records)
+	}
+}
+
+func TestTheDefaultStateDirectoryLiesInTheProjectAlsoWhenTheEngineRunsElsewhere(t *testing.T) {
+	project := t.TempDir()
+	createThatNeverStartsItsProvider(t, t.TempDir(), project)
+
+	if records := recordedEnvironments(t, filepath.Join(project, ".forge", "testenv-vm", "state")); len(records) != 1 {
+		t.Errorf("records in the project = %v, want one", records)
+	}
+}
