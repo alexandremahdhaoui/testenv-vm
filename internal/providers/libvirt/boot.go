@@ -17,7 +17,6 @@ package libvirt
 import (
 	"context"
 	"fmt"
-	"net"
 	"time"
 
 	"github.com/digitalocean/go-libvirt"
@@ -47,13 +46,4 @@ func waitForVMBoot(ctx context.Context, conn *libvirt.Libvirt, domain libvirt.Do
 	}
 
 	return fmt.Errorf("VM not making boot progress: CPU time stuck at %d ns (initial: %d ns) after %v", lastCPUTime, initialCPUTime, timeout)
-}
-
-func validateIPReachability(ip string, port int, timeout time.Duration) error {
-	c, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", ip, port), timeout)
-	if err != nil {
-		return fmt.Errorf("IP %s port %d not reachable: %w", ip, port, err)
-	}
-	_ = c.Close()
-	return nil
 }

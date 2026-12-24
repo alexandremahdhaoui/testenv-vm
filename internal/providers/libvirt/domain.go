@@ -174,12 +174,6 @@ func (p *Provider) startVM(ctx context.Context, req *providerv1.VMCreateRequest,
 			return providerv1.ErrorResult(providerv1.NewTimeoutError(
 				fmt.Sprintf("ip resolution for vm %s on network %s", req.Name, networkNames[0])))
 		}
-		if req.Spec.Readiness.SSH != nil {
-			if err := validateIPReachability(ip, 22, 10*time.Second); err != nil {
-				return providerv1.ErrorResult(providerv1.NewProviderError(
-					fmt.Sprintf("VM %s IP %s not reachable: %s", req.Name, ip, err.Error()), true))
-			}
-		}
 		if opErr := waitForReadiness(ctx, req.Spec.Readiness, ip); opErr != nil {
 			return providerv1.ErrorResult(opErr)
 		}
