@@ -25,7 +25,6 @@ build:
     src: ./cmd/testenv-vm
     dest: ./build/bin
     engine: forge://go-build
-    depends: [gen-testenv-vm]
 
   - name: testenv-vm-provider-stub
     src: ./cmd/providers/testenv-vm-provider-stub
@@ -36,6 +35,11 @@ build:
     src: ./cmd/providers/testenv-vm-provider-libvirt
     dest: ./build/bin
     engine: forge://go-build
+
+run:
+  - name: testenv-vm
+    src: ./cmd/testenv-vm
+    factory: git@github.com:alexandremahdhaoui/forge-self-factory.git
 
 test:
   - name: lint-tags
