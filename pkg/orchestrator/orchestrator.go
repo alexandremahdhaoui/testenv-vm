@@ -16,8 +16,6 @@ package orchestrator
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"log"
@@ -35,47 +33,6 @@ import (
 )
 
 const StateDirVariable = "TESTENV_VM_STATE_DIR"
-
-type IsolationConfig struct {
-	NamePrefix         string
-	OriginalCIDRPrefix string
-	NewCIDRPrefix      string
-}
-
-func shortHash(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return fmt.Sprintf("%x", h[:4])
-}
-
-func hashToOctet(testID string) int {
-	h := sha256.Sum256([]byte(testID))
-	val := binary.BigEndian.Uint16(h[:2])
-	return int(val%252) + 2
-}
-
-func newIsolationConfig(testID string, specNetworks []v1.NetworkResource) *IsolationConfig {
-	prefix := shortHash(testID)
-	octet := hashToOctet(testID)
-
-	originalPrefix := "192.168.100."
-	for _, net := range specNetworks {
-		if net.Spec.Cidr != "" {
-			parts := strings.Split(net.Spec.Cidr, ".")
-			if len(parts) >= 3 {
-				originalPrefix = parts[0] + "." + parts[1] + "." + parts[2] + "."
-				break
-			}
-		}
-	}
-
-	newPrefix := fmt.Sprintf("192.168.%d.", octet)
-
-	return &IsolationConfig{
-		NamePrefix:         prefix,
-		OriginalCIDRPrefix: originalPrefix,
-		NewCIDRPrefix:      newPrefix,
-	}
-}
 
 type Config struct {
 	StateDir         string
@@ -131,9 +88,8 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		return nil, fmt.Errorf("failed to parse spec: %w", err)
 	}
 
-	isoConfig := newIsolationConfig(input.TestID, testenvSpec.Networks)
-	log.Printf("Isolation config: prefix=%s, originalCIDR=%s, newCIDR=%s",
-		isoConfig.NamePrefix, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
+	isoConfig := newIsolationConfig(input.TestID, testenvSpec)
+	log.Printf("Isolation config: prefix=%s, ranges=%v", isoConfig.NamePrefix, isoConfig.Ranges)
 
 	templatedFields, err := spec.ValidateEarly(testenvSpec)
 	if err != nil {
@@ -281,11 +237,7 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 		}
 	}
 
-	var networks []v1.NetworkResource
-	if envState.Spec != nil {
-		networks = envState.Spec.Networks
-	}
-	isoConfig := newIsolationConfig(input.TestID, networks)
+	isoConfig := newIsolationConfig(input.TestID, envState.Spec)
 
 	if err := o.executor.ExecuteDelete(ctx, envState, isoConfig); err != nil {
 		return fmt.Errorf("deleting test environment %q, its record stays in %s: %w",

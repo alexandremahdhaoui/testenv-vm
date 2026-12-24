@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -208,14 +207,7 @@ func (e *Executor) createResource(
 			return fmt.Errorf("phase 2 validation failed: %w", err)
 		}
 		convertedSpec := e.convertNetworkSpec(renderedSpec.Spec)
-		if isoConfig != nil && isoConfig.OriginalCIDRPrefix != isoConfig.NewCIDRPrefix {
-			convertedSpec.CIDR = strings.ReplaceAll(convertedSpec.CIDR, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-			convertedSpec.Gateway = strings.ReplaceAll(convertedSpec.Gateway, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-			if convertedSpec.DHCP != nil {
-				convertedSpec.DHCP.RangeStart = strings.ReplaceAll(convertedSpec.DHCP.RangeStart, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-				convertedSpec.DHCP.RangeEnd = strings.ReplaceAll(convertedSpec.DHCP.RangeEnd, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-			}
-		}
+		isoConfig.moveNetwork(&convertedSpec)
 		request = &providerv1.NetworkCreateRequest{
 			Name:         prefixedName(isoConfig, ref.Name),
 			Kind:         renderedSpec.Kind,
@@ -250,24 +242,7 @@ func (e *Executor) createResource(
 				convertedVMSpec.Network = prefixedName(isoConfig, convertedVMSpec.Network)
 			}
 		}
-		if isoConfig != nil && isoConfig.OriginalCIDRPrefix != isoConfig.NewCIDRPrefix {
-			if convertedVMSpec.CloudInit != nil {
-				for i, wf := range convertedVMSpec.CloudInit.WriteFiles {
-					convertedVMSpec.CloudInit.WriteFiles[i].Content = strings.ReplaceAll(wf.Content, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-				}
-				for i, cmd := range convertedVMSpec.CloudInit.Runcmd {
-					convertedVMSpec.CloudInit.Runcmd[i] = strings.ReplaceAll(cmd, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-				}
-				if convertedVMSpec.CloudInit.NetworkConfig != nil {
-					for i, eth := range convertedVMSpec.CloudInit.NetworkConfig.Ethernets {
-						for j, addr := range eth.Addresses {
-							convertedVMSpec.CloudInit.NetworkConfig.Ethernets[i].Addresses[j] = strings.ReplaceAll(addr, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-						}
-						convertedVMSpec.CloudInit.NetworkConfig.Ethernets[i].Gateway4 = strings.ReplaceAll(eth.Gateway4, isoConfig.OriginalCIDRPrefix, isoConfig.NewCIDRPrefix)
-					}
-				}
-			}
-		}
+		isoConfig.moveCloudInit(convertedVMSpec.CloudInit)
 		request = &providerv1.VMCreateRequest{
 			Name:          prefixedName(isoConfig, ref.Name),
 			Spec:          convertedVMSpec,
