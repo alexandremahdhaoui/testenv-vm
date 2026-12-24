@@ -239,7 +239,7 @@ Well-known images: `ubuntu:24.04`, `ubuntu:22.04`, `debian:12`
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `TESTENV_VM_STATE_DIR` | State directory | `.forge/testenv-vm/state` |
+| `TESTENV_VM_STATE_DIR` | State directory. It wins over `stateDir`. `create` returns the directory as metadata `testenv-vm.stateDir`, and `delete` reads it there. Set the variable to delete an environment that an older testenv-vm created | `.forge/testenv-vm/state` |
 | `TESTENV_VM_CLEANUP_ON_FAILURE` | Rollback on failure | `true` |
 | `TESTENV_VM_IMAGE_CACHE_DIR` | Image cache directory | `/tmp/testenv-vm/images` |
 | `TESTENV_VM_DEBUG` | Enable verbose logging | (unset) |

@@ -33,6 +33,8 @@ import (
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/state"
 )
 
+const StateDirVariable = "TESTENV_VM_STATE_DIR"
+
 type IsolationConfig struct {
 	NamePrefix         string
 	OriginalCIDRPrefix string
@@ -265,6 +267,11 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 	}
 
 	if envState.Spec != nil {
+		if envState.Spec.StateDir != "" && os.Getenv(StateDirVariable) == "" {
+			if err := os.Setenv(StateDirVariable, envState.Spec.StateDir); err != nil {
+				return fmt.Errorf("setting %s to %q: %w", StateDirVariable, envState.Spec.StateDir, err)
+			}
+		}
 		for _, providerCfg := range envState.Spec.Providers {
 			if _, exists := o.manager.GetInfo(providerCfg.Name); exists {
 				continue
