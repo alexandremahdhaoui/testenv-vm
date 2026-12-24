@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package main implements the libvirt provider MCP server binary.
-// This provider manages VMs, networks, and SSH keys through the libvirt API.
 package main
 
 import (
@@ -31,7 +29,6 @@ import (
 	"github.com/alexandremahdhaoui/testenv-vm/internal/providers/libvirt"
 )
 
-// Version information (set via ldflags during build)
 var (
 	Version        = ""
 	CommitSHA      = "unknown"
@@ -64,8 +61,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Redirect log output to a debug file so provider logs are visible
-	// (provider stderr is inherited but not captured by MCP client output).
 	debugLogPath := fmt.Sprintf("/tmp/testenv-vm-provider-%d.log", os.Getpid())
 	if f, err := os.OpenFile(debugLogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
 		log.SetOutput(f)
@@ -78,7 +73,6 @@ func main() {
 	}
 }
 
-// runMCPServer starts the libvirt provider MCP server with stdio transport.
 func runMCPServer() error {
 	provider, err := libvirt.NewProvider()
 	if err != nil {
@@ -94,13 +88,11 @@ func runMCPServer() error {
 		Version: Version,
 	}, nil)
 
-	// Register provider_capabilities tool
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "provider_capabilities",
 		Description: "Get provider capabilities",
 	}, makeCapabilitiesHandler(provider))
 
-	// Register key tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "key_create",
 		Description: "Create an SSH key",
@@ -121,7 +113,6 @@ func runMCPServer() error {
 		Description: "Delete an SSH key by name",
 	}, makeKeyDeleteHandler(provider))
 
-	// Register network tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "network_create",
 		Description: "Create a network",
@@ -142,7 +133,6 @@ func runMCPServer() error {
 		Description: "Delete a network by name",
 	}, makeNetworkDeleteHandler(provider))
 
-	// Register VM tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vm_create",
 		Description: "Create a virtual machine",
@@ -163,17 +153,14 @@ func runMCPServer() error {
 		Description: "Delete a virtual machine by name",
 	}, makeVMDeleteHandler(provider))
 
-	// Ensure logs go to stderr (not stdout, which is for JSON-RPC)
 	log.SetOutput(os.Stderr)
 	log.Printf("Starting testenv-vm-provider-libvirt MCP server (version: %s)", Version)
 
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// EmptyInput is used for tools that don't require input.
 type EmptyInput struct{}
 
-// errorResult creates a standardized MCP error result.
 func errorResult(message string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
@@ -183,17 +170,7 @@ func errorResult(message string) *mcp.CallToolResult {
 	}
 }
 
-// toMCPResult converts a provider OperationResult to an MCP CallToolResult.
 func toMCPResult(result *providerv1.OperationResult) (*mcp.CallToolResult, any) {
-	if !result.Success {
-		errMsg := "operation failed"
-		if result.Error != nil {
-			errMsg = result.Error.Message
-		}
-		return errorResult(errMsg), nil
-	}
-
-	// Serialize the full OperationResult to JSON for the response
 	resultJSON, err := json.Marshal(result)
 	if err != nil {
 		return errorResult("failed to serialize result: " + err.Error()), nil
@@ -207,7 +184,6 @@ func toMCPResult(result *providerv1.OperationResult) (*mcp.CallToolResult, any) 
 	}, nil
 }
 
-// makeCapabilitiesHandler creates the handler for provider_capabilities tool.
 func makeCapabilitiesHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, EmptyInput) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (*mcp.CallToolResult, any, error) {
 		log.Printf("provider_capabilities called")
@@ -228,7 +204,6 @@ func makeCapabilitiesHandler(p *libvirt.Provider) func(context.Context, *mcp.Cal
 	}
 }
 
-// makeKeyCreateHandler creates the handler for key_create tool.
 func makeKeyCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.KeyCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.KeyCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_create called: name=%s", input.Name)
@@ -238,7 +213,6 @@ func makeKeyCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallTo
 	}
 }
 
-// makeKeyGetHandler creates the handler for key_get tool.
 func makeKeyGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_get called: name=%s", input.Name)
@@ -248,7 +222,6 @@ func makeKeyGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolR
 	}
 }
 
-// makeKeyListHandler creates the handler for key_list tool.
 func makeKeyListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_list called")
@@ -258,7 +231,6 @@ func makeKeyListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallTool
 	}
 }
 
-// makeKeyDeleteHandler creates the handler for key_delete tool.
 func makeKeyDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_delete called: name=%s", input.Name)
@@ -268,7 +240,6 @@ func makeKeyDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallTo
 	}
 }
 
-// makeNetworkCreateHandler creates the handler for network_create tool.
 func makeNetworkCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.NetworkCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.NetworkCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_create called: name=%s, kind=%s", input.Name, input.Kind)
@@ -278,7 +249,6 @@ func makeNetworkCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.Ca
 	}
 }
 
-// makeNetworkGetHandler creates the handler for network_get tool.
 func makeNetworkGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_get called: name=%s", input.Name)
@@ -288,7 +258,6 @@ func makeNetworkGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallT
 	}
 }
 
-// makeNetworkListHandler creates the handler for network_list tool.
 func makeNetworkListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_list called")
@@ -298,7 +267,6 @@ func makeNetworkListHandler(p *libvirt.Provider) func(context.Context, *mcp.Call
 	}
 }
 
-// makeNetworkDeleteHandler creates the handler for network_delete tool.
 func makeNetworkDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_delete called: name=%s", input.Name)
@@ -308,7 +276,6 @@ func makeNetworkDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.Ca
 	}
 }
 
-// makeVMCreateHandler creates the handler for vm_create tool.
 func makeVMCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_create called: name=%s", input.Name)
@@ -318,7 +285,6 @@ func makeVMCreateHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToo
 	}
 }
 
-// makeVMGetHandler creates the handler for vm_get tool.
 func makeVMGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_get called: name=%s", input.Name)
@@ -328,7 +294,6 @@ func makeVMGetHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRe
 	}
 }
 
-// makeVMListHandler creates the handler for vm_list tool.
 func makeVMListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_list called")
@@ -338,7 +303,6 @@ func makeVMListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolR
 	}
 }
 
-// makeVMDeleteHandler creates the handler for vm_delete tool.
 func makeVMDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_delete called: name=%s", input.Name)

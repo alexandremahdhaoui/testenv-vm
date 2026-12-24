@@ -12,9 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package main implements the stub provider MCP server binary.
-// This provider simulates real provider behavior for E2E testing without real infrastructure.
-// It stores resources in memory and returns mock values.
 package main
 
 import (
@@ -32,7 +29,6 @@ import (
 	"github.com/alexandremahdhaoui/testenv-vm/internal/providers/stub"
 )
 
-// Version information (set via ldflags during build)
 var (
 	Version        = ""
 	CommitSHA      = "unknown"
@@ -70,7 +66,6 @@ func main() {
 	}
 }
 
-// runMCPServer starts the stub provider MCP server with stdio transport.
 func runMCPServer() error {
 	provider := stub.NewProvider()
 	provider.SetVersion(Version)
@@ -80,13 +75,11 @@ func runMCPServer() error {
 		Version: Version,
 	}, nil)
 
-	// Register provider_capabilities tool
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "provider_capabilities",
 		Description: "Get provider capabilities",
 	}, makeCapabilitiesHandler(provider))
 
-	// Register key tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "key_create",
 		Description: "Create an SSH key",
@@ -107,7 +100,6 @@ func runMCPServer() error {
 		Description: "Delete an SSH key by name",
 	}, makeKeyDeleteHandler(provider))
 
-	// Register network tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "network_create",
 		Description: "Create a network",
@@ -128,7 +120,6 @@ func runMCPServer() error {
 		Description: "Delete a network by name",
 	}, makeNetworkDeleteHandler(provider))
 
-	// Register VM tools
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "vm_create",
 		Description: "Create a virtual machine",
@@ -149,17 +140,14 @@ func runMCPServer() error {
 		Description: "Delete a virtual machine by name",
 	}, makeVMDeleteHandler(provider))
 
-	// Ensure logs go to stderr (not stdout, which is for JSON-RPC)
 	log.SetOutput(os.Stderr)
 	log.Printf("Starting testenv-vm-provider-stub MCP server (version: %s)", Version)
 
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// EmptyInput is used for tools that don't require input.
 type EmptyInput struct{}
 
-// errorResult creates a standardized MCP error result.
 func errorResult(message string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
@@ -169,25 +157,12 @@ func errorResult(message string) *mcp.CallToolResult {
 	}
 }
 
-// toMCPResult converts a provider OperationResult to an MCP CallToolResult.
-// The OperationResult is serialized as JSON and included in the text content,
-// which allows the client to parse it correctly.
 func toMCPResult(result *providerv1.OperationResult) (*mcp.CallToolResult, any) {
-	if !result.Success {
-		errMsg := "operation failed"
-		if result.Error != nil {
-			errMsg = result.Error.Message
-		}
-		return errorResult(errMsg), nil
-	}
-
-	// Serialize the full OperationResult to JSON for the response
 	resultJSON, err := json.Marshal(result)
 	if err != nil {
 		return errorResult("failed to serialize result: " + err.Error()), nil
 	}
 
-	// Return the OperationResult JSON in the text content
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
 			&mcp.TextContent{Text: string(resultJSON)},
@@ -196,20 +171,17 @@ func toMCPResult(result *providerv1.OperationResult) (*mcp.CallToolResult, any) 
 	}, nil
 }
 
-// makeCapabilitiesHandler creates the handler for provider_capabilities tool.
 func makeCapabilitiesHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, EmptyInput) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (*mcp.CallToolResult, any, error) {
 		log.Printf("provider_capabilities called")
 		caps := p.Capabilities()
 
-		// Wrap capabilities in OperationResult for consistency with other handlers
 		result := providerv1.SuccessResult(caps)
 		resultJSON, err := json.Marshal(result)
 		if err != nil {
 			return errorResult("failed to serialize capabilities: " + err.Error()), nil, nil
 		}
 
-		// Return the OperationResult JSON in the text content
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{
 				&mcp.TextContent{Text: string(resultJSON)},
@@ -219,7 +191,6 @@ func makeCapabilitiesHandler(p *stub.Provider) func(context.Context, *mcp.CallTo
 	}
 }
 
-// makeKeyCreateHandler creates the handler for key_create tool.
 func makeKeyCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.KeyCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.KeyCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_create called: name=%s", input.Name)
@@ -229,7 +200,6 @@ func makeKeyCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallToolR
 	}
 }
 
-// makeKeyGetHandler creates the handler for key_get tool.
 func makeKeyGetHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_get called: name=%s", input.Name)
@@ -239,7 +209,6 @@ func makeKeyGetHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequ
 	}
 }
 
-// makeKeyListHandler creates the handler for key_list tool.
 func makeKeyListHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_list called")
@@ -249,7 +218,6 @@ func makeKeyListHandler(p *stub.Provider) func(context.Context, *mcp.CallToolReq
 	}
 }
 
-// makeKeyDeleteHandler creates the handler for key_delete tool.
 func makeKeyDeleteHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_delete called: name=%s", input.Name)
@@ -259,7 +227,6 @@ func makeKeyDeleteHandler(p *stub.Provider) func(context.Context, *mcp.CallToolR
 	}
 }
 
-// makeNetworkCreateHandler creates the handler for network_create tool.
 func makeNetworkCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.NetworkCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.NetworkCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_create called: name=%s, kind=%s", input.Name, input.Kind)
@@ -269,7 +236,6 @@ func makeNetworkCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallT
 	}
 }
 
-// makeNetworkGetHandler creates the handler for network_get tool.
 func makeNetworkGetHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_get called: name=%s", input.Name)
@@ -279,7 +245,6 @@ func makeNetworkGetHandler(p *stub.Provider) func(context.Context, *mcp.CallTool
 	}
 }
 
-// makeNetworkListHandler creates the handler for network_list tool.
 func makeNetworkListHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_list called")
@@ -289,7 +254,6 @@ func makeNetworkListHandler(p *stub.Provider) func(context.Context, *mcp.CallToo
 	}
 }
 
-// makeNetworkDeleteHandler creates the handler for network_delete tool.
 func makeNetworkDeleteHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("network_delete called: name=%s", input.Name)
@@ -299,7 +263,6 @@ func makeNetworkDeleteHandler(p *stub.Provider) func(context.Context, *mcp.CallT
 	}
 }
 
-// makeVMCreateHandler creates the handler for vm_create tool.
 func makeVMCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.VMCreateRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_create called: name=%s", input.Name)
@@ -309,7 +272,6 @@ func makeVMCreateHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRe
 	}
 }
 
-// makeVMGetHandler creates the handler for vm_get tool.
 func makeVMGetHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.GetRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_get called: name=%s", input.Name)
@@ -319,7 +281,6 @@ func makeVMGetHandler(p *stub.Provider) func(context.Context, *mcp.CallToolReque
 	}
 }
 
-// makeVMListHandler creates the handler for vm_list tool.
 func makeVMListHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.ListRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_list called")
@@ -329,7 +290,6 @@ func makeVMListHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequ
 	}
 }
 
-// makeVMDeleteHandler creates the handler for vm_delete tool.
 func makeVMDeleteHandler(p *stub.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_delete called: name=%s", input.Name)
