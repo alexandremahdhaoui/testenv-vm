@@ -15,6 +15,7 @@ testenv-vm orchestrates VM test environments through pluggable provider MCP serv
 - [Resource Types](#resource-types)
 - [Template Syntax](#template-syntax)
 - [Image Management](#image-management)
+- [When a Deletion Fails](#when-a-deletion-fails)
 - [Environment Variables](#environment-variables)
 
 ## Quick Start
@@ -236,6 +237,18 @@ images:
 ```
 
 Well-known images: `ubuntu:24.04`, `ubuntu:22.04`, `debian:12`
+
+## When a Deletion Fails
+
+A failed `delete` returns an error and keeps the record of the environment. The record is the file `{stateDir}/state/testenv-<testID>.json`, and the error names its full path. Run `forge test delete-env <stage> <testID>` again when the provider works.
+
+Some providers can never delete a resource, for example because the machine that held it is gone. In this case follow three steps:
+
+1. Delete the resources that the error names by hand.
+2. Remove the record file that the error names.
+3. Delete the environment again. testenv-vm then has nothing to do and reports success.
+
+`delete` refuses an environment when its metadata has no `testenv-vm.stateDir` and no record exists. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
 
 ## Environment Variables
 

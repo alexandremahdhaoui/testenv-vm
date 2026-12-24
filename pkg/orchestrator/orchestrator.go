@@ -166,7 +166,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		}
 		if len(rollbackErrors) > 0 {
 			return nil, fmt.Errorf("create failed: %v: the rollback left resources, their record stays in %s: %w",
-				errMsgs, o.config.StateDir, errors.Join(rollbackErrors...))
+				errMsgs, o.store.RecordPath(input.TestID), errors.Join(rollbackErrors...))
 		}
 		return nil, fmt.Errorf("create failed: %v", errMsgs)
 	}
@@ -234,8 +234,9 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 	isoConfig := newIsolationConfig(input.TestID, envState.Spec)
 
 	if err := o.executor.ExecuteDelete(ctx, envState, isoConfig); err != nil {
-		return fmt.Errorf("deleting test environment %q, its record stays in %s: %w",
-			input.TestID, o.config.StateDir, errors.Join(append(startErrors, err)...))
+		record := o.store.RecordPath(input.TestID)
+		return fmt.Errorf("deleting test environment %q, its record stays in %s: %w\n%s",
+			input.TestID, record, errors.Join(append(startErrors, err)...), wayOut(record))
 	}
 
 	if envState.ArtifactDir != "" {
@@ -250,6 +251,11 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 
 	log.Printf("Test environment deleted: testID=%s", input.TestID)
 	return nil
+}
+
+func wayOut(record string) string {
+	return fmt.Sprintf("delete the environment again when the provider works: "+
+		"if the provider can never delete a resource, delete that resource by hand, remove %s and delete the environment again", record)
 }
 
 func (o *Orchestrator) Close() error {
