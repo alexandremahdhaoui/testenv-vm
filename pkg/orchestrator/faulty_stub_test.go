@@ -90,7 +90,7 @@ func faultyStubAnswer(provider *stub.Provider, dir, tool string, arguments json.
 	for fileExists(filepath.Join(dir, "hang."+tool)) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if fileExists(filepath.Join(dir, "fail."+tool)) {
+	if fileExists(filepath.Join(dir, "fail."+tool)) || fileExists(filepath.Join(dir, "fail."+tool+"."+named.Name)) {
 		return providerv1.ErrorResult(providerv1.NewProviderError("the stub fails "+tool, false)), nil
 	}
 

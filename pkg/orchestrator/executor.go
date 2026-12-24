@@ -86,15 +86,8 @@ func (e *Executor) ExecuteCreate(
 			result.Errors = append(result.Errors, phaseErrors...)
 			result.Success = false
 
-			for i, err := range phaseErrors {
-				if i < len(phase) {
-					envState.Errors = append(envState.Errors, v1.ErrorRecord{
-						Resource:  phase[i],
-						Operation: "create",
-						Error:     err.Error(),
-						Timestamp: time.Now().UTC().Format(time.RFC3339),
-					})
-				}
+			for _, err := range phaseErrors {
+				envState.Errors = append(envState.Errors, errorRecord("create", err))
 			}
 
 			envState.Status = v1.StatusFailed
@@ -138,7 +131,7 @@ func (e *Executor) executePhase(
 
 			if err := e.createResource(ctx, r, spec, templateCtx, envState, templatedFields, isoConfig); err != nil {
 				mu.Lock()
-				phaseErrors = append(phaseErrors, fmt.Errorf("failed to create %s/%s: %w", r.Kind, r.Name, err))
+				phaseErrors = append(phaseErrors, &resourceError{resource: r, action: "create", cause: err})
 				mu.Unlock()
 			}
 		}(ref)

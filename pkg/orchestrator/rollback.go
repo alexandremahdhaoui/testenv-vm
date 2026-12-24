@@ -61,11 +61,7 @@ func (e *Executor) Rollback(ctx context.Context, state *v1.EnvironmentState, iso
 	if len(allErrors) > 0 {
 		state.Status = v1.StatusFailed
 		for _, err := range allErrors {
-			state.Errors = append(state.Errors, v1.ErrorRecord{
-				Operation: "rollback",
-				Error:     err.Error(),
-				Timestamp: time.Now().UTC().Format(time.RFC3339),
-			})
+			state.Errors = append(state.Errors, errorRecord("rollback", err))
 		}
 	} else {
 		state.Status = v1.StatusDestroyed
@@ -112,7 +108,7 @@ func (e *Executor) RollbackPhase(ctx context.Context, phase []v1.ResourceRef, st
 			if err := e.deleteResource(ctx, r, state, isoConfig); err != nil {
 				log.Printf("rollback: failed to delete %s/%s: %v", r.Kind, r.Name, err)
 				mu.Lock()
-				phaseErrors = append(phaseErrors, fmt.Errorf("failed to delete %s/%s: %w", r.Kind, r.Name, err))
+				phaseErrors = append(phaseErrors, &resourceError{resource: r, action: "delete", cause: err})
 				mu.Unlock()
 			} else {
 				log.Printf("rollback: successfully deleted %s/%s", r.Kind, r.Name)
