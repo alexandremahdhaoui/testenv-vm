@@ -31,6 +31,8 @@ const (
 	octetCount     = 252
 	rangeBits      = 24
 	newRangeFormat = "192.168.%d."
+
+	rangeOfLibvirtDefaultNetwork = "192.168.122."
 )
 
 var firstThreeOctets = regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.`)
@@ -86,7 +88,7 @@ func newIsolationConfig(testID string, testenvSpec *v1.Spec) *IsolationConfig {
 		for range octetCount {
 			candidate := fmt.Sprintf(newRangeFormat, octet)
 			octet = (octet-firstOctet+1)%octetCount + firstOctet
-			if !taken[candidate] {
+			if !taken[candidate] && candidate != rangeOfLibvirtDefaultNetwork {
 				taken[candidate] = true
 				isoConfig.Ranges[original] = candidate
 				break

@@ -130,6 +130,18 @@ func TestANewRangeIsNeverTheDeclaredRangeOfAnotherNetwork(t *testing.T) {
 	}
 }
 
+func TestANewRangeIsNeverTheOneOfTheDefaultNetworkOfLibvirt(t *testing.T) {
+	for _, declared := range []string{"10.7.0.", "192.168.122."} {
+		spec := &v1.Spec{Networks: []v1.NetworkResource{{Name: "one", Spec: v1.NetworkSpec{Cidr: declared + "0/24"}}}}
+		for i := range 2000 {
+			moved := newIsolationConfig(fmt.Sprintf("env-%d", i), spec).Ranges[declared]
+			if moved == "" || moved == "192.168.122." {
+				t.Fatalf("env-%d moves %s to %q", i, declared, moved)
+			}
+		}
+	}
+}
+
 func TestANetworkThatIsWiderThanTheNewRangesKeepsItsRange(t *testing.T) {
 	spec := &v1.Spec{Networks: []v1.NetworkResource{{Name: "wide", Spec: v1.NetworkSpec{Cidr: "10.7.0.0/16"}}}}
 	if ranges := newIsolationConfig("env", spec).Ranges; len(ranges) != 0 {
