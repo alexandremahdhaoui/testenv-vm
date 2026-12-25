@@ -129,7 +129,8 @@ See [Libvirt Provider](./docs/libvirt-provider.md) for provider-specific configu
 9 test stages: 3 lint (`lint-tags`, `lint-license`, `lint`), 1 unit, 1 integration, 4 e2e (`e2e`, `e2e_libvirt`, `e2e_libvirt_delete`, `e2e_boot`).
 
 ```bash
-forge build                    # Build all artifacts
+cp .envrc.example .envrc       # Create your own settings, git ignores this file
+forge build                    # Build all artifacts except the stub provider
 forge test-all                 # Run all test stages
 forge test run unit            # Run a specific stage
 forge test run e2e             # Run stub-based E2E tests

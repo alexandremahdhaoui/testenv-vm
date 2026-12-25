@@ -7,8 +7,9 @@
 ```bash
 git clone https://github.com/alexandremahdhaoui/testenv-vm.git
 cd testenv-vm
+cp .envrc.example .envrc      # Create your own settings, git ignores this file
 direnv allow                  # Load environment variables
-forge build                   # Build all 5 targets
+forge build                   # Build all targets except the stub provider
 forge test run unit           # Run unit tests (no external deps)
 forge test run e2e            # Run e2e tests with stub provider (no external deps)
 forge test-all                # Full suite -- 9 stages, stops on first failure

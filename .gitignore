@@ -21,6 +21,7 @@
 go.work
 
 # local files
+/.envrc
 /build/*
 /.ignore*
 /.tmp*

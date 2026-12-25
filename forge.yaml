@@ -56,7 +56,6 @@ test:
     runner: forge://license-lint
     spec:
       exclude:
-        - .envrc
         - .gitignore
 
   - name: lint
