@@ -19,7 +19,9 @@ package image
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
@@ -40,10 +42,29 @@ func machineWithFiles(t *testing.T, modeOfFile map[string]os.FileMode) string {
 	return root
 }
 
-func TestTheImageStepRefusesAMachineWithoutAReadableKernelByName(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Fatal("root reads every file, so run the tests as a normal user")
+func readFilesAsNormalUser(t *testing.T, root string, read func() error) error {
+	t.Helper()
+	if os.Geteuid() != 0 {
+		return read()
 	}
+	const normalUser = 65534
+	if err := os.Chmod(filepath.Dir(root), 0o755); err != nil {
+		t.Fatalf("opening the directory above %s for a normal user: %v", root, err)
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := syscall.Setfsuid(normalUser); err != nil {
+		t.Fatalf("giving up the file rights of root: %v", err)
+	}
+	defer func() {
+		if err := syscall.Setfsuid(0); err != nil {
+			t.Errorf("taking the file rights of root back: %v", err)
+		}
+	}()
+	return read()
+}
+
+func TestTheImageStepRefusesAMachineWithoutAReadableKernelByName(t *testing.T) {
 	for _, testCase := range []struct {
 		name     string
 		files    map[string]os.FileMode
@@ -95,7 +116,7 @@ func TestTheImageStepRefusesAMachineWithoutAReadableKernelByName(t *testing.T) {
 				return ""
 			}
 
-			err := checkKernel(root, getenv)
+			err := readFilesAsNormalUser(t, root, func() error { return checkKernel(root, getenv) })
 
 			if len(testCase.want) == 0 {
 				if err != nil {
