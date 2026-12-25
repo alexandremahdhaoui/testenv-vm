@@ -122,7 +122,7 @@ func removeRecordedFiles(isOwnFile func(path string) bool, paths []string) error
 		}
 		direct, err := filepath.EvalSymlinks(path)
 		if err != nil || direct != path || !filepath.IsAbs(path) || !info.Mode().IsRegular() || !isOwnFile(path) {
-			failures = append(failures, fmt.Errorf("the record names %s, which is no regular file of this resource or lies behind a link: "+
+			failures = append(failures, fmt.Errorf("the record names %s, which is no absolute path, no regular file of this resource or lies behind a link: "+
 				"look at it, delete it by hand and delete the environment again", path))
 			continue
 		}

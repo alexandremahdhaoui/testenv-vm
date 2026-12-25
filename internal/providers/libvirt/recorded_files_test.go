@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 )
 
 const (
@@ -134,6 +136,53 @@ func TestADeletionRefusesARecordedPathThatTestenvVMDidNotWrite(t *testing.T) {
 	key := writeFile(t, filepath.Join(dir, "keys", "id_ed25519"))
 	if result := provider.KeyDelete("e2e-ssh", key); result.Success || !stays(key) {
 		t.Errorf("KeyDelete() = %+v, want a refusal for the key of another name", result)
+	}
+}
+
+func TestANewProviderDeletesAKeyThatWasCreatedInARelativeDirectoryOrBehindALink(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.Mkdir("real", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", "link"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, outputDir := range []string{"out", filepath.Join(dir, "link", "keys")} {
+		created := providerWithLibvirt(t, &answeringLibvirt{obeys: true}).KeyCreate(&providerv1.KeyCreateRequest{
+			Name: "e2e-ssh", Spec: providerv1.KeySpec{Type: "ed25519", OutputDir: outputDir},
+		})
+		if !created.Success {
+			t.Fatalf("KeyCreate(%s) = %+v", outputDir, created.Error)
+		}
+		record, err := json.Marshal(created.Resource)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var recorded map[string]any
+		if err := json.Unmarshal(record, &recorded); err != nil {
+			t.Fatal(err)
+		}
+
+		if result := providerWithLibvirt(t, &answeringLibvirt{obeys: true}).KeyDelete("e2e-ssh", RecordedKeyFiles(recorded)...); !result.Success {
+			t.Errorf("KeyDelete() for %s = %+v", outputDir, result.Error)
+		}
+		for _, file := range []string{"e2e-ssh", "e2e-ssh.pub"} {
+			if stays(filepath.Join(outputDir, file)) {
+				t.Errorf("the deletion left %s in %s", file, outputDir)
+			}
+		}
+	}
+}
+
+func TestADeletionRefusesARelativePathOfAnEarlierVersion(t *testing.T) {
+	provider := providerWithLibvirt(t, &answeringLibvirt{obeys: true})
+	t.Chdir(t.TempDir())
+	key := writeFile(t, filepath.Join("out", "e2e-ssh"))
+
+	if result := provider.KeyDelete("e2e-ssh", key); result.Success || !strings.Contains(result.Error.Message, key) || !stays(key) {
+		t.Errorf("KeyDelete(%s) = %+v, want a refusal that names the path", key, result)
 	}
 }
 

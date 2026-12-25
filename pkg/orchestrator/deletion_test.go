@@ -101,6 +101,24 @@ func TestADeletionHandsTheRecordedStateOnlyToAProviderThatAsksForIt(t *testing.T
 	}
 }
 
+func TestDeletingAMachineAtRuntimeHandsOverItsRecordedState(t *testing.T) {
+	provider := newFaultyStub(t)
+	provider.start("deletes-from-recorded")
+	created := mustCreate(t, orchestratorIn(t, t.TempDir()), provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, []any{smallVM("a", "one", "a")}))
+
+	if err := created.Provisioner.DeleteVM(t.Context(), "a"); err != nil {
+		t.Fatalf("DeleteVM() error = %v", err)
+	}
+
+	arguments, err := os.ReadFile(filepath.Join(provider.dir, "arguments.vm_delete."+shortHash("env")+"-a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(arguments), `"recorded":{`) {
+		t.Errorf("the provider got no recorded state: %s", arguments)
+	}
+}
+
 func TestTheErrorNamesTheRecordToRemoveWhenAProviderNeverDeletes(t *testing.T) {
 	provider := newFaultyStub(t)
 	o := orchestratorIn(t, t.TempDir())

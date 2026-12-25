@@ -49,8 +49,8 @@ func (p *Provider) KeyCreate(req *providerv1.KeyCreateRequest) *providerv1.Opera
 
 	keyDir := filepath.Join(p.config.StateDir, "keys")
 	if req.Spec.OutputDir != "" {
-		keyDir = req.Spec.OutputDir
-		if err := os.MkdirAll(keyDir, 0o755); err != nil {
+		var err error
+		if keyDir, err = createdDirectory(req.Spec.OutputDir); err != nil {
 			return providerv1.ErrorResult(providerv1.NewProviderError("failed to create key output directory: "+err.Error(), false))
 		}
 	}
@@ -77,6 +77,17 @@ func (p *Provider) KeyCreate(req *providerv1.KeyCreateRequest) *providerv1.Opera
 
 	p.keys[req.Name] = state
 	return providerv1.SuccessResult(state)
+}
+
+func createdDirectory(path string) (absoluteWithoutLinks string, err error) {
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return "", err
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(absolute)
 }
 
 func (p *Provider) KeyGet(name string) *providerv1.OperationResult {
