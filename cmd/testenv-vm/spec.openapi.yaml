@@ -48,6 +48,7 @@ components:
             $ref: '#/components/schemas/ImageResource'
         providers:
           type: array
+          minItems: 1
           description: Available providers for resource provisioning.
           items:
             $ref: '#/components/schemas/ProviderConfig'
@@ -78,9 +79,11 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Unique identifier for this provider.
         engine:
           type: string
+          minLength: 1
           description: Path to the provider binary or Go package.
         default:
           type: boolean
@@ -99,6 +102,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Unique identifier for this image.
         spec:
           $ref: '#/components/schemas/ImageSpec'
@@ -112,7 +116,8 @@ components:
       properties:
         source:
           type: string
-          description: Image source - either a well-known reference or an HTTPS URL.
+          minLength: 1
+          description: Image source- either a well-known reference or an HTTPS URL.
         sha256:
           type: string
           description: Expected SHA256 checksum of the image file.
@@ -146,6 +151,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Unique identifier for this key.
         provider:
           type: string
@@ -166,7 +172,8 @@ components:
       properties:
         type:
           type: string
-          description: 'Key type: rsa, ed25519, ecdsa.'
+          minLength: 1
+          description: 'Key type:rsa, ed25519, ecdsa.'
         bits:
           type: integer
           description: Key size in bits.
@@ -185,9 +192,11 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Unique identifier for this network.
         kind:
           type: string
+          minLength: 1
           description: 'Network type: bridge, libvirt, dnsmasq, vpc, subnet, security-group.'
         provider:
           type: string
@@ -287,6 +296,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Unique identifier for this VM.
         provider:
           type: string
@@ -350,7 +360,8 @@ components:
           description: Path/URL to base image (QCOW2, AMI, etc.).
         size:
           type: string
-          description: 'Disk size (e.g., 20G).'
+          minLength: 1
+          description: 'Disk size(e.g., 20G).'
         bus:
           type: string
           description: 'Disk bus: virtio, sata, scsi or ide. Empty means virtio.'
@@ -406,7 +417,8 @@ components:
       properties:
         name:
           type: string
-          description: Interface name pattern (e.g., ens2, en*, eth*).
+          minLength: 1
+          description: Interface name pattern(e.g., ens2, en*, eth*).
         dhcp4:
           type: boolean
           description: Enables DHCP for IPv4. Defaults to false if addresses is set.
@@ -439,9 +451,11 @@ components:
       properties:
         path:
           type: string
+          minLength: 1
           description: File path.
         content:
           type: string
+          minLength: 1
           description: File content.
         permissions:
           type: string
@@ -456,6 +470,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           description: Username.
         sudo:
           type: string
@@ -474,6 +489,7 @@ components:
       properties:
         order:
           type: array
+          minItems: 1
           description: 'Boot device order: network, hd, cdrom.'
           items:
             type: string
@@ -551,9 +567,11 @@ components:
       properties:
         kind:
           type: string
+          minLength: 1
           description: 'Resource type: vm, network, key.'
         name:
           type: string
+          minLength: 1
           description: User-defined identifier.
         provider:
           type: string
