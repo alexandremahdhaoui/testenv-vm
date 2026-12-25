@@ -158,6 +158,19 @@ vms:
 
 A needed VM counts as ready when its `readiness` checks pass, or without checks when it has an address. The deletion runs in the other direction. The first failure and Ctrl-C stop the create and delete what exists. A second Ctrl-C ends testenv-vm at once, and the record stays for a later `delete`. The log names the plan, the need that each resource waited for, and the longest path.
 
+testenv-vm tells forge the name of each variable before the create. `<NAME>` is the name of the entry in capital letters, with `_` in place of `-` and `.`. A variable is always there, and its value is empty when the provider found no value, for example no address of a VM without `readiness`.
+
+| Variable | Value |
+|---|---|
+| `TESTENV_VM_NAME_PREFIX` | the text before the name of each resource of this environment |
+| `TESTENV_KEY_<NAME>_PRIVATE_PATH` | path of the private key |
+| `TESTENV_NETWORK_<NAME>_IP` | address of the gateway |
+| `TESTENV_NETWORK_<NAME>_INTERFACE` | name of the bridge on this machine |
+| `TESTENV_VM_<NAME>_IP` | address of the VM |
+| `TESTENV_VM_<NAME>_DOMAIN` | name of the VM at the provider |
+| `TESTENV_VM_<NAME>_CONSOLE_OUTPUT` | path of the log of the serial console |
+| `TESTENV_VM_<NAME>_SSH` | command that opens a shell on the VM |
+
 Every VM logs its serial console to `console/<vm>.log` in the testenv artifact directory, exported as `TESTENV_VM_<NAME>_CONSOLE_OUTPUT`. virtlogd rotates the log at 2 MiB. The older output stays readable in `<vm>.log.0`, and virtlogd creates a new log that the gate user cannot read.
 
 The network interfaces of a VM take the PCI slots from 2 on, so Ubuntu calls the first one `ens2` and the second one `ens3`. The screen of the VM stays fixed at slot 30, which is `0x1e`, because a screen without a fixed slot takes slot 2 and renames every interface.
