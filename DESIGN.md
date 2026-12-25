@@ -458,7 +458,7 @@ Available Template Variables:
     +-- state/
           +-- testenv-{testID}.json
 
-{tmpDir}/{testID}/
+{tmpDir}/{testID}-{first 12 characters of the entry digest}/
     +-- vm-ssh.pub           <-- SSH public key
     +-- vm-ssh               <-- SSH private key
     +-- console/test-vm.log  <-- serial console of VM test-vm, exported as TESTENV_VM_TEST_VM_CONSOLE_OUTPUT

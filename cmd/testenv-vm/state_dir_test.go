@@ -494,6 +494,42 @@ func TestDeleteOfAFailedSecondEntryNeverTouchesTheFirstEntry(t *testing.T) {
 	}
 }
 
+func artifactDirectoryOf(t *testing.T, stateDir string) string {
+	t.Helper()
+	var record struct {
+		ArtifactDir string `json:"artifactDir"`
+	}
+	if err := json.Unmarshal([]byte(recordOfTheFirstEntry(t, stateDir)), &record); err != nil {
+		t.Fatalf("reading the record in %s: %v", stateDir, err)
+	}
+	return record.ArtifactDir
+}
+
+func TestDeleteOfOneEntryKeepsTheArtifactDirectoryOfTheOtherEntry(t *testing.T) {
+	project := t.TempDir()
+	first := entryOfForge{project: project, stateDir: filepath.Join(project, "first"), network: "one", provider: stubProviderBinary}
+	second := entryOfForge{project: project, stateDir: filepath.Join(project, "second"), network: "two", provider: stubProviderBinary}
+	for _, entry := range []*entryOfForge{&first, &second} {
+		created := callEngineInNewProcess(t, engineCall{workDir: project, tool: "create", args: entry.args()})
+		if created.failed {
+			t.Fatalf("create of the entry with the network %s failed: %s", entry.network, created.message)
+		}
+		entry.metadata = created.metadata
+	}
+	dirOfTheFirst, dirOfTheSecond := artifactDirectoryOf(t, first.stateDir), artifactDirectoryOf(t, second.stateDir)
+
+	if deleted := deleteEntry(t, second); deleted.failed {
+		t.Fatalf("delete of the second entry failed: %s", deleted.message)
+	}
+
+	if _, err := os.Stat(dirOfTheFirst); err != nil {
+		t.Errorf("delete of the second entry removed the artifact directory of the first one: %v", err)
+	}
+	if _, err := os.Stat(dirOfTheSecond); !os.IsNotExist(err) {
+		t.Errorf("delete of the second entry left its artifact directory %s: %v", dirOfTheSecond, err)
+	}
+}
+
 func TestDeleteFindsTheEntryThatWasCreatedWithTheVariableOfTheCaller(t *testing.T) {
 	project := t.TempDir()
 	callerDir := filepath.Join(project, "caller")

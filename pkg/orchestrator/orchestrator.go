@@ -93,7 +93,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 			input.TestID, o.store.RecordPath(input.TestID))
 	}
 
-	artifactDir := filepath.Join(input.TmpDir, input.TestID)
+	artifactDir := artifactDirOfTheEntry(input)
 	now := time.Now().UTC().Format(time.RFC3339)
 	envState := &v1.EnvironmentState{
 		ID:          input.TestID,
@@ -205,6 +205,14 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		Artifact:    artifact,
 		Provisioner: provisioner,
 	}, nil
+}
+
+func artifactDirOfTheEntry(input *v1.CreateInput) string {
+	_, digest, exists := strings.Cut(input.EntryDigest, ":")
+	if !exists {
+		return filepath.Join(input.TmpDir, input.TestID)
+	}
+	return filepath.Join(input.TmpDir, fmt.Sprintf("%s-%.12s", input.TestID, digest))
 }
 
 func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error {
