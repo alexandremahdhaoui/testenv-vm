@@ -293,7 +293,7 @@ func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentStat
 			if privateKeyPath, ok := keyState.State["privateKeyPath"].(string); ok && privateKeyPath != "" {
 				relPath := privateKeyPath
 				if envState.ArtifactDir != "" {
-					if rel, err := filepath.Rel(envState.ArtifactDir, privateKeyPath); err == nil {
+					if rel, err := filepath.Rel(filepath.Dir(envState.ArtifactDir), privateKeyPath); err == nil {
 						relPath = rel
 					}
 				}
