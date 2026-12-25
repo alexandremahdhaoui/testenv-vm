@@ -160,6 +160,8 @@ A needed VM counts as ready when its `readiness` checks pass, or without checks 
 
 Every VM logs its serial console to `console/<vm>.log` in the testenv artifact directory, exported as `TESTENV_VM_<NAME>_CONSOLE_OUTPUT`. virtlogd rotates the log at 2 MiB. The older output stays readable in `<vm>.log.0`, and virtlogd creates a new log that the gate user cannot read.
 
+The network interfaces of a VM take the PCI slots from 2 on, so Ubuntu calls the first one `ens2` and the second one `ens3`. The screen of the VM stays fixed at slot 30, which is `0x1e`, because a screen without a fixed slot takes slot 2 and renames every interface.
+
 ### Booting an ISO
 
 `cdrom` attaches an ISO as the first cdrom device. The entry `cdrom` in `boot.order` boots it. A VM with a cdrom and no `baseImage` gets an empty qcow2 disk of the declared size. `readiness.tcp` waits for a port on the address the DHCP lease reveals.

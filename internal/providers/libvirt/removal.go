@@ -15,6 +15,7 @@
 package libvirt
 
 import (
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -40,20 +41,49 @@ func (p *Provider) cloudInitISOPath(vmName string) string {
 	return filepath.Join(p.config.StateDir, "cloudinit", vmName+".iso")
 }
 
-func (p *Provider) removeDomain(name string) error {
+func (p *Provider) removeDomain(name string) (ownFiles []string, err error) {
 	dom, err := p.conn.DomainLookupByName(name)
 	if isGone(err) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("looking up domain %s: %w", name, err)
+		return nil, fmt.Errorf("looking up domain %s: %w", name, err)
+	}
+	ownFiles, err = p.ownFilesOf(dom)
+	if err != nil {
+		return nil, fmt.Errorf("reading the files of domain %s: %w", name, err)
 	}
 	destroyErr := p.conn.DomainDestroy(dom)
 	undefineErr := p.conn.DomainUndefine(dom)
 	if _, err := p.conn.DomainLookupByName(name); !isGone(err) {
-		return fmt.Errorf("domain %s still exists: destroy: %v, undefine: %v, lookup: %v", name, destroyErr, undefineErr, err)
+		return nil, fmt.Errorf("domain %s still exists: destroy: %v, undefine: %v, lookup: %v", name, destroyErr, undefineErr, err)
 	}
-	return nil
+	return ownFiles, nil
+}
+
+func (p *Provider) ownFilesOf(dom libvirt.Domain) ([]string, error) {
+	description, err := p.conn.DomainGetXMLDesc(dom, 0)
+	if err != nil {
+		return nil, err
+	}
+	var domain struct {
+		Disks []struct {
+			Source struct {
+				File string `xml:"file,attr"`
+			} `xml:"source"`
+		} `xml:"devices>disk"`
+	}
+	if err := xml.Unmarshal([]byte(description), &domain); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, disk := range domain.Disks {
+		inStateDir := filepath.Join(filepath.Base(filepath.Dir(disk.Source.File)), filepath.Base(disk.Source.File))
+		if inStateDir == filepath.Join("disks", dom.Name+".qcow2") || inStateDir == filepath.Join("cloudinit", dom.Name+".iso") {
+			files = append(files, disk.Source.File)
+		}
+	}
+	return files, nil
 }
 
 func (p *Provider) removeNetwork(name string) error {

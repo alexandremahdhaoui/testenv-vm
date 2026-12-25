@@ -17,9 +17,13 @@
 package libvirt
 
 import (
+	"cmp"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +35,7 @@ import (
 
 const (
 	procedureDomainDestroy       = 12
+	procedureDomainGetXMLDesc    = 14
 	procedureDomainLookupByName  = 23
 	procedureNetworkDestroy      = 42
 	procedureNetworkLookupByName = 46
@@ -46,6 +51,7 @@ type answeringLibvirt struct {
 	mu            sync.Mutex
 	obeys         bool
 	domainExists  bool
+	domainXML     string
 	networkExists bool
 }
 
@@ -88,6 +94,8 @@ func (a *answeringLibvirt) answer(procedure uint32) (status uint32, payload []by
 			return statusError, libvirtError(libvirt.ErrNoDomain, "no domain")
 		}
 		return statusOK, append(append(xdrText("machine"), uuid...), words(7)...)
+	case procedureDomainGetXMLDesc:
+		return statusOK, xdrText(cmp.Or(a.domainXML, "<domain/>"))
 	case procedureNetworkLookupByName:
 		if !a.networkExists {
 			return statusError, libvirtError(libvirt.ErrNoNetwork, "no network")
@@ -156,6 +164,36 @@ func TestADeletionFailsWhenLibvirtRefusesItAndTheObjectStillExists(t *testing.T)
 	}
 	if _, known := provider.networks["network"]; !known {
 		t.Error("NetworkDelete forgot a network that still exists")
+	}
+}
+
+func TestADeletionRemovesTheDiskOfTheMachineAlsoFromTheStateDirectoryOfAnEarlierRun(t *testing.T) {
+	earlier := t.TempDir()
+	disk, iso := filepath.Join(earlier, "disks", "machine.qcow2"), filepath.Join(earlier, "cloudinit", "machine.iso")
+	base := filepath.Join(earlier, "images", "machine.qcow2")
+	for _, path := range []string{disk, iso, base} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	domainXML := fmt.Sprintf("<domain><devices><disk><source file='%s'/><backingStore><source file='%s'/></backingStore></disk>"+
+		"<disk><source file='%s'/></disk><disk><source file='%s'/></disk></devices></domain>", disk, base, iso, base)
+	provider := providerWithLibvirt(t, &answeringLibvirt{obeys: true, domainExists: true, domainXML: domainXML})
+
+	if result := provider.VMDelete("machine"); !result.Success {
+		t.Fatalf("VMDelete() = %+v", result.Error)
+	}
+
+	for _, path := range []string{disk, iso} {
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("VMDelete reported success and left %s", path)
+		}
+	}
+	if _, err := os.Stat(base); err != nil {
+		t.Errorf("VMDelete removed the base image: %v", err)
 	}
 }
 

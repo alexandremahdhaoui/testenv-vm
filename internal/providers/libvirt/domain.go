@@ -359,10 +359,11 @@ func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
 		return providerv1.ErrorResult(providerv1.NewResourceBusyError("vm", name))
 	}
 
-	if err := p.removeDomain(name); err != nil {
+	ownFiles, err := p.removeDomain(name)
+	if err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
-	if err := removeFiles(p.diskPath(name), p.cloudInitISOPath(name)); err != nil {
+	if err := removeFiles(append(ownFiles, p.diskPath(name), p.cloudInitISOPath(name))...); err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
 

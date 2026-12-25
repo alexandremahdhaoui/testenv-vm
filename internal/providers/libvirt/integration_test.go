@@ -599,6 +599,22 @@ func TestIntegration_VMLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("TheNetworkInterfaceKeepsPCISlot2SoTheGuestCallsItEns2", func(t *testing.T) {
+		dom, err := provider.conn.DomainLookupByName(vmName)
+		if err != nil {
+			t.Fatalf("looking up domain %s: %v", vmName, err)
+		}
+		liveXML, err := provider.conn.DomainGetXMLDesc(dom, 0)
+		if err != nil {
+			t.Fatalf("reading the live XML of domain %s: %v", vmName, err)
+		}
+		_, afterStart, _ := strings.Cut(liveXML, "<interface ")
+		networkInterface, _, _ := strings.Cut(afterStart, "</interface>")
+		if !strings.Contains(networkInterface, "slot='0x02'") {
+			t.Errorf("another device took PCI slot 2, so the guest renames its interface\n%s", liveXML)
+		}
+	})
+
 	t.Run("GetVM", func(t *testing.T) {
 		result := provider.VMGet(vmName)
 		if !result.Success {

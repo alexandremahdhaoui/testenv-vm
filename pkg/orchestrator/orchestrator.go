@@ -88,6 +88,11 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		return nil, fmt.Errorf("failed to parse spec: %w", err)
 	}
 
+	if o.store.Exists(input.TestID) {
+		return nil, fmt.Errorf("test environment %q already has a record in %s: delete the environment before you create it again",
+			input.TestID, o.store.RecordPath(input.TestID))
+	}
+
 	artifactDir := filepath.Join(input.TmpDir, input.TestID)
 	now := time.Now().UTC().Format(time.RFC3339)
 	envState := &v1.EnvironmentState{

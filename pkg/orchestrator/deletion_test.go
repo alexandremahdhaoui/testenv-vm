@@ -61,6 +61,22 @@ func TestAFailedDeletionReturnsAnErrorAndKeepsTheRecordUntilARetrySucceeds(t *te
 	}
 }
 
+func TestASecondCreateWithTheSameIDNeverReplacesTheRecordOfRunningMachines(t *testing.T) {
+	provider := newFaultyStub(t)
+	stateDir := t.TempDir()
+	o := orchestratorIn(t, stateDir)
+	mustCreate(t, o, provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, []any{smallVM("a", "one", "a")}))
+
+	_, err := createEnv(t, o, map[string]any{"providers": []any{}})
+	if err == nil || !strings.Contains(err.Error(), "already has a record") {
+		t.Errorf("Create() error = %v, want the refusal of a second create", err)
+	}
+	if err := deleteEnv(orchestratorIn(t, stateDir)); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	assertNothingLeft(t, provider)
+}
+
 func TestTheErrorNamesTheRecordToRemoveWhenAProviderNeverDeletes(t *testing.T) {
 	provider := newFaultyStub(t)
 	o := orchestratorIn(t, t.TempDir())
