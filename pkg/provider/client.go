@@ -470,13 +470,14 @@ func (c *Client) Close() error {
 	}
 
 	if c.cmd != nil && c.cmd.Process != nil {
-		done := make(chan error, 1)
+		ended := make(chan struct{})
 		go func() {
-			done <- c.cmd.Wait()
+			defer close(ended)
+			_ = c.cmd.Wait()
 		}()
 
 		select {
-		case <-done:
+		case <-ended:
 		case <-time.After(5 * time.Second):
 			if err := c.cmd.Process.Kill(); err != nil {
 				errs = append(errs, fmt.Errorf("failed to kill process: %w", err))
