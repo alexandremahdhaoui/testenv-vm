@@ -177,7 +177,7 @@ func assertExportedDomainTakesAScreenshot(t *testing.T, artifact *v1.TestEnvArti
 		return
 	}
 	screenshot := filepath.Join(workDir, vmName+".png")
-	output, err := exec.Command("virsh", "--connect", libvirtURI, "screenshot", domain, "--file", screenshot).CombinedOutput()
+	output, err := runVirshForAtMostAMinute("screenshot", domain, "--file", screenshot)
 	if err != nil {
 		t.Errorf("virsh screenshot %s: %v: %s", domain, err, output)
 		return
@@ -188,6 +188,12 @@ func assertExportedDomainTakesAScreenshot(t *testing.T, artifact *v1.TestEnvArti
 		return
 	}
 	t.Logf("virsh screenshot of %s wrote %d bytes", domain, info.Size())
+}
+
+func runVirshForAtMostAMinute(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return exec.CommandContext(ctx, "virsh", append([]string{"--connect", libvirtURI}, args...)...).CombinedOutput()
 }
 
 func assertFileIsGone(t *testing.T, path string) {
@@ -271,9 +277,9 @@ func assertImageCached(t *testing.T, cacheDir, imageName, fileName string) {
 
 func assertNoLibvirtObjectNamed(t *testing.T, listVerb, needle string) {
 	t.Helper()
-	output, err := exec.Command("virsh", "--connect", libvirtURI, listVerb, "--all", "--name").Output()
+	output, err := runVirshForAtMostAMinute(listVerb, "--all", "--name")
 	if err != nil {
-		t.Fatalf("running virsh %s: %v", listVerb, err)
+		t.Fatalf("running virsh %s: %v: %s", listVerb, err, output)
 	}
 	for _, name := range strings.Split(strings.TrimSpace(string(output)), "\n") {
 		if strings.Contains(name, needle) {
