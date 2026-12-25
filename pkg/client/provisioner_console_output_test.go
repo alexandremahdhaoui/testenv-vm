@@ -98,7 +98,7 @@ func toolCallText(result *providerv1.OperationResult) (any, error) {
 func TestCreateVMAsksTheProviderToLogTheSerialConsoleUnderTheArtifactDirectory(t *testing.T) {
 	capturePath := filepath.Join(t.TempDir(), "vm_create.json")
 	t.Setenv(fakeProviderCaptureEnv, capturePath)
-	manager := provider.NewManager()
+	manager := provider.NewManager("v1.2.3")
 	if err := manager.Start(v1.ProviderConfig{Name: "fake", Engine: os.Args[0]}); err != nil {
 		t.Fatalf("starting the fake provider: %v", err)
 	}

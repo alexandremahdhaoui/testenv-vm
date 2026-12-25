@@ -35,6 +35,7 @@ import (
 const StateDirVariable = "TESTENV_VM_STATE_DIR"
 
 type Config struct {
+	Version          string
 	StateDir         string
 	ImageCacheDir    string
 	CleanupOnFailure bool
@@ -53,7 +54,7 @@ type CreateResult struct {
 }
 
 func NewOrchestrator(config Config) (*Orchestrator, error) {
-	manager := provider.NewManager()
+	manager := provider.NewManager(config.Version)
 
 	store := state.NewStore(config.StateDir)
 

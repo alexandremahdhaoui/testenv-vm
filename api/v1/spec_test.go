@@ -32,7 +32,7 @@ func TestSpec_JSONRoundtrip(t *testing.T) {
 			name: "minimal spec",
 			spec: Spec{
 				Providers: []ProviderConfig{
-					{Name: "stub", Engine: "go://cmd/providers/stub"},
+					{Name: "stub", Engine: "forge://cmd/providers/stub"},
 				},
 			},
 		},
@@ -45,7 +45,7 @@ func TestSpec_JSONRoundtrip(t *testing.T) {
 				Providers: []ProviderConfig{
 					{
 						Name:    "stub",
-						Engine:  "go://cmd/providers/stub",
+						Engine:  "forge://cmd/providers/stub",
 						Default: true,
 						Spec:    map[string]any{"key": "value"},
 					},
@@ -192,7 +192,7 @@ func TestSpec_JSONFieldNames(t *testing.T) {
 func TestProviderConfig_JSONRoundtrip(t *testing.T) {
 	config := ProviderConfig{
 		Name:    "test-provider",
-		Engine:  "go://cmd/provider",
+		Engine:  "forge://cmd/provider",
 		Default: true,
 		Spec:    map[string]any{"option1": "value1", "option2": float64(42)},
 	}

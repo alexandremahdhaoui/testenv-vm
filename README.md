@@ -32,7 +32,7 @@ engines:
         spec:
           providers:
             - name: libvirt
-              engine: go://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
+              engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
           keys:
             - name: vm-ssh
               spec:
@@ -55,7 +55,7 @@ engines:
                         - "{{ .Keys.vm-ssh.PublicKey }}"
 ```
 
-The provider `engine` line keeps `go://` because `pkg/provider/manager.go` resolves that prefix itself and takes `go://` or a binary path only.
+The provider starts in the version of testenv-vm when its address names no version.
 
 ```bash
 # Run tests with VM infrastructure

@@ -189,7 +189,7 @@ Start of each resource:
 
 ### Engine Resolution
 
-Forge resolves `go://` engine URIs to provider binaries. External modules (e.g., `go://github.com/user/repo/cmd/tool@v1.0.0`) use `go run`. Internal packages (e.g., `go://cmd/providers/testenv-vm-provider-stub`) require `FORGE_RUN_LOCAL_ENABLED=true` and resolve to `go run ./<path> --mcp`.
+The function `enginestart.Resolve` of forge finds the program of a provider address with `forge://`. testenv-vm hands over its own version, so an address without a version gets the version of testenv-vm. An unreleased testenv-vm starts a provider on `PATH` when both programs come from the same commit. An `engine` without a scheme is the path of a program.
 
 ### Testenv Chain Composition
 
@@ -565,7 +565,7 @@ testenv:
     spec:
       providers:
         - name: libvirt
-          engine: go://cmd/providers/testenv-vm-provider-libvirt
+          engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
           default: true
 
       images:

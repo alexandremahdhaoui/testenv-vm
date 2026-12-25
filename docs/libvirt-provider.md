@@ -111,7 +111,7 @@ Add the libvirt provider to your testenv spec:
 ```yaml
 providers:
   - name: libvirt
-    engine: go://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
+    engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
     default: true
     spec: {}
 ```
@@ -425,7 +425,7 @@ State is managed in-memory during provider lifetime and cleaned up on resource d
 ```yaml
 providers:
   - name: libvirt
-    engine: go://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
+    engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
     default: true          # Use as default provider
     spec: {}               # No provider-level configuration currently
 ```

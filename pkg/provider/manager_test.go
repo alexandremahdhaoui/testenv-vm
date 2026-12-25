@@ -14,22 +14,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package provider implements MCP client communication with provider processes.
 package provider
 
 import (
-	"os"
-	"os/exec"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 )
 
-// TestNewManager tests that NewManager creates a valid manager.
+const versionOfTheTests = "v1.2.3"
+
 func TestNewManager(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 	if m == nil {
 		t.Fatal("NewManager returned nil")
 	}
@@ -38,10 +39,9 @@ func TestNewManager(t *testing.T) {
 	}
 }
 
-// TestManagerGet tests Get method for different scenarios.
 func TestManagerGet(t *testing.T) {
 	t.Run("non-existent provider", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 		_, err := m.Get("non-existent")
 		if err == nil {
 			t.Error("expected error for non-existent provider")
@@ -49,7 +49,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("stopped provider", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusStopped,
@@ -63,7 +63,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("failed provider", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusFailed,
@@ -77,7 +77,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("running provider without client", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusRunning,
@@ -92,9 +92,8 @@ func TestManagerGet(t *testing.T) {
 	})
 }
 
-// TestManagerGetInfo tests GetInfo method.
 func TestManagerGetInfo(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	t.Run("non-existent provider", func(t *testing.T) {
 		info, exists := m.GetInfo("non-existent")
@@ -125,17 +124,14 @@ func TestManagerGetInfo(t *testing.T) {
 	})
 }
 
-// TestManagerList tests List method.
 func TestManagerList(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
-	// Empty list
 	names := m.List()
 	if len(names) != 0 {
 		t.Errorf("expected empty list, got %d items", len(names))
 	}
 
-	// Add some providers
 	m.mu.Lock()
 	m.providers["provider1"] = &ProviderInfo{Status: StatusRunning}
 	m.providers["provider2"] = &ProviderInfo{Status: StatusStopped}
@@ -147,7 +143,6 @@ func TestManagerList(t *testing.T) {
 		t.Errorf("expected 3 providers, got %d", len(names))
 	}
 
-	// Check that all names are present
 	nameMap := make(map[string]bool)
 	for _, name := range names {
 		nameMap[name] = true
@@ -159,18 +154,16 @@ func TestManagerList(t *testing.T) {
 	}
 }
 
-// TestManagerStopNonExistent tests stopping a non-existent provider.
 func TestManagerStopNonExistent(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 	err := m.Stop("non-existent")
 	if err == nil {
 		t.Error("expected error for non-existent provider")
 	}
 }
 
-// TestManagerStopAlreadyStopped tests stopping an already stopped provider.
 func TestManagerStopAlreadyStopped(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 	m.mu.Lock()
 	m.providers["test"] = &ProviderInfo{
 		Status: StatusStopped,
@@ -183,11 +176,9 @@ func TestManagerStopAlreadyStopped(t *testing.T) {
 	}
 }
 
-// TestManagerStopAll tests stopping all providers.
 func TestManagerStopAll(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
-	// Add some providers with different statuses
 	m.mu.Lock()
 	m.providers["provider1"] = &ProviderInfo{Status: StatusStopped}
 	m.providers["provider2"] = &ProviderInfo{Status: StatusStopped}
@@ -199,11 +190,9 @@ func TestManagerStopAll(t *testing.T) {
 	}
 }
 
-// TestManagerConcurrentAccess tests concurrent access to manager.
 func TestManagerConcurrentAccess(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
-	// Add a provider
 	m.mu.Lock()
 	m.providers["test"] = &ProviderInfo{
 		Status: StatusRunning,
@@ -212,143 +201,88 @@ func TestManagerConcurrentAccess(t *testing.T) {
 	m.mu.Unlock()
 
 	var wg sync.WaitGroup
-	errors := make(chan error, 100)
-
-	// Concurrent reads
-	for i := 0; i < 50; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 50 {
+		wg.Go(func() {
 			_, _ = m.GetInfo("test")
 			_ = m.List()
-		}()
-	}
-
-	// Concurrent writes
-	for i := 0; i < 50; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		})
+		wg.Go(func() {
 			m.mu.Lock()
 			m.providers["test"].Status = StatusRunning
 			m.mu.Unlock()
-		}(i)
+		})
 	}
-
 	wg.Wait()
-	close(errors)
+}
 
-	for err := range errors {
-		t.Errorf("concurrent access error: %v", err)
+func TestTheResolverOfForgeFindsTheProviderWithTheVersionOfTestenvVM(t *testing.T) {
+	const engine = "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub"
+	m := NewManager(versionOfTheTests)
+	var received []string
+	m.resolve = func(engineURI, toolVersion string) (enginestart.Program, error) {
+		received = append(received, engineURI, toolVersion)
+		return enginestart.Program{Path: "go", Args: []string{"run", "provider"}}, nil
+	}
+
+	cmd, err := m.commandOf(engine)
+	if err != nil {
+		t.Fatalf("the manager refuses %s: %v", engine, err)
+	}
+
+	if want := []string{engine, versionOfTheTests}; !slices.Equal(received, want) {
+		t.Errorf("the resolver received %q, want %q", received, want)
+	}
+	if want := []string{"go", "run", "provider", "--mcp"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("the provider starts with %q, want %q", cmd.Args, want)
 	}
 }
 
-// TestResolveEngine tests the engine resolution logic.
-func TestResolveEngine(t *testing.T) {
-	t.Run("binary path not found", func(t *testing.T) {
-		_, err := resolveEngine("/nonexistent/binary")
-		if err == nil {
-			t.Error("expected error for non-existent binary")
-		}
-	})
+func TestAnAddressWithTheSchemeGoIsRefusedWithItsNewForm(t *testing.T) {
+	m := NewManager(versionOfTheTests)
 
-	t.Run("go:// internal path without local enabled returns error", func(t *testing.T) {
-		// Ensure FORGE_RUN_LOCAL_ENABLED is not set
-		os.Unsetenv(EnvRunLocalEnabled)
+	err := m.Start(v1.ProviderConfig{Name: "libvirt", Engine: "go://github.com/user/repo/cmd/tool@v1.0.0"})
 
-		// Internal path should fail without FORGE_RUN_LOCAL_ENABLED
-		_, err := resolveEngine("go://cmd/nonexistent/provider")
-		if err == nil {
-			t.Error("expected error for internal go:// without local enabled")
-		}
-	})
-
-	t.Run("go:// external path without local enabled succeeds", func(t *testing.T) {
-		// Ensure FORGE_RUN_LOCAL_ENABLED is not set
-		os.Unsetenv(EnvRunLocalEnabled)
-
-		// External path should work without FORGE_RUN_LOCAL_ENABLED
-		cmd, err := resolveEngine("go://github.com/user/repo/cmd/tool@v1.0.0")
-		if err != nil {
-			t.Fatalf("unexpected error for external go://: %v", err)
-		}
-		if cmd == nil {
-			t.Fatal("expected non-nil command for external module")
-		}
-	})
-
-	t.Run("go:// prefix with local enabled", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveEngine("go://cmd/providers/test")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		// Verify the command is "go run"
-		if cmd.Path != "go" && !containsPath(cmd.Path, "go") {
-			// Path might be absolute
-			if !isGoCommand(cmd) {
-				t.Errorf("expected go command, got: %s", cmd.Path)
-			}
-		}
-
-		// Verify args contain "run" and the package path
-		argsStr := ""
-		for _, arg := range cmd.Args {
-			argsStr += arg + " "
-		}
-		if !containsSubstring(argsStr, "run") {
-			t.Errorf("expected 'run' in args: %v", cmd.Args)
-		}
-	})
-
-	t.Run("existing binary", func(t *testing.T) {
-		// Use a binary that exists on most systems
-		cmd, err := resolveEngine("echo")
-		if err != nil {
-			t.Fatalf("unexpected error for 'echo': %v", err)
-		}
-		if cmd == nil {
-			t.Fatal("expected non-nil command")
-		}
-	})
-}
-
-// Helper functions
-func containsPath(path, substr string) bool {
-	return len(path) >= len(substr) && path[len(path)-len(substr):] == substr
-}
-
-func containsSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
+	if err == nil {
+		t.Fatal("the manager accepts an address with the scheme go://")
+	}
+	for _, part := range []string{`"libvirt"`, `"go://github.com/user/repo/cmd/tool@v1.0.0"`, `"forge://github.com/user/repo/cmd/tool@v1.0.0"`} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal %q does not name %s", err, part)
 		}
 	}
-	return false
 }
 
-func isGoCommand(cmd *exec.Cmd) bool {
-	// Check if the command is "go" either directly or as an absolute path
-	if len(cmd.Args) > 0 {
-		lastPart := cmd.Args[0]
-		// Get just the binary name
-		for i := len(lastPart) - 1; i >= 0; i-- {
-			if lastPart[i] == '/' {
-				lastPart = lastPart[i+1:]
-				break
-			}
-		}
-		return lastPart == "go"
+func TestEveryOtherSchemeIsRefusedByTheResolverOfForge(t *testing.T) {
+	m := NewManager(versionOfTheTests)
+
+	if _, err := m.commandOf("https://github.com/user/repo"); !errors.Is(err, enginestart.ErrScheme) {
+		t.Errorf("https:// answered %v, want %v", err, enginestart.ErrScheme)
 	}
-	return false
+	if _, err := m.commandOf("alias://provider"); !errors.Is(err, enginestart.ErrAlias) {
+		t.Errorf("alias:// answered %v, want %v", err, enginestart.ErrAlias)
+	}
 }
 
-// TestManagerStartWithInvalidEngine tests starting a provider with invalid engine.
+func TestThePathOfAProgramStartsThisProgram(t *testing.T) {
+	m := NewManager(versionOfTheTests)
+
+	cmd, err := m.commandOf("echo")
+	if err != nil {
+		t.Fatalf("the manager refuses a program on PATH: %v", err)
+	}
+	if want := []string{"echo", "--mcp"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("the provider starts with %q, want %q", cmd.Args, want)
+	}
+
+	for _, missing := range []string{"/this/path/does/not/exist", "./this/does/not/exist"} {
+		if _, err := m.commandOf(missing); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("%s answered %v, want a refusal that names the path", missing, err)
+		}
+	}
+}
+
 func TestManagerStartWithInvalidEngine(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	config := v1.ProviderConfig{
 		Name:   "test-provider",
@@ -360,7 +294,6 @@ func TestManagerStartWithInvalidEngine(t *testing.T) {
 		t.Error("expected error for invalid engine path")
 	}
 
-	// Verify provider is marked as failed
 	info, exists := m.GetInfo("test-provider")
 	if !exists {
 		t.Error("expected provider info to exist even on failure")
@@ -370,11 +303,9 @@ func TestManagerStartWithInvalidEngine(t *testing.T) {
 	}
 }
 
-// TestManagerStartDuplicateProvider tests starting a provider that's already running.
 func TestManagerStartDuplicateProvider(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
-	// First, manually add a running provider
 	m.mu.Lock()
 	m.providers["test-provider"] = &ProviderInfo{
 		Config: v1.ProviderConfig{Name: "test-provider"},
@@ -384,346 +315,11 @@ func TestManagerStartDuplicateProvider(t *testing.T) {
 
 	config := v1.ProviderConfig{
 		Name:   "test-provider",
-		Engine: "echo", // Use a simple command
+		Engine: "echo",
 	}
 
 	err := m.Start(config)
 	if err == nil {
 		t.Error("expected error for duplicate running provider")
-	}
-}
-
-// TestResolveGoEngine tests the Go engine resolution specifically.
-func TestResolveGoEngine(t *testing.T) {
-	t.Run("external module with version", func(t *testing.T) {
-		// External modules should work regardless of FORGE_RUN_LOCAL_ENABLED
-		os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://github.com/user/repo/cmd/tool@v1.0.0")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		expectedArgs := []string{"go", "run", "github.com/user/repo/cmd/tool@v1.0.0", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v", cmd.Args, expectedArgs)
-		}
-	})
-
-	t.Run("external module without version defaults to latest", func(t *testing.T) {
-		os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://github.com/user/repo/cmd/tool")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		expectedArgs := []string{"go", "run", "github.com/user/repo/cmd/tool@latest", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v", cmd.Args, expectedArgs)
-		}
-	})
-
-	t.Run("external module with FORGE_RUN_LOCAL_ENABLED still uses full path", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://github.com/user/repo/cmd/tool@v1.0.0")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		// External modules should NOT have ./ prefix
-		expectedArgs := []string{"go", "run", "github.com/user/repo/cmd/tool@v1.0.0", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v", cmd.Args, expectedArgs)
-		}
-	})
-
-	t.Run("internal module with FORGE_RUN_LOCAL_ENABLED", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://cmd/providers/stub")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		expectedArgs := []string{"go", "run", "./cmd/providers/stub", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v", cmd.Args, expectedArgs)
-		}
-	})
-
-	t.Run("internal module without FORGE_RUN_LOCAL_ENABLED returns error", func(t *testing.T) {
-		os.Unsetenv(EnvRunLocalEnabled)
-
-		_, err := resolveGoEngine("go://cmd/providers/stub")
-		if err == nil {
-			t.Error("expected error for internal module without FORGE_RUN_LOCAL_ENABLED")
-		}
-		// Error message should be helpful
-		if !strings.Contains(err.Error(), EnvRunLocalEnabled) {
-			t.Errorf("error should mention %s: %v", EnvRunLocalEnabled, err)
-		}
-	})
-
-	t.Run("short name without FORGE_RUN_LOCAL_ENABLED returns error", func(t *testing.T) {
-		os.Unsetenv(EnvRunLocalEnabled)
-
-		_, err := resolveGoEngine("go://tool-name")
-		if err == nil {
-			t.Error("expected error for short name without FORGE_RUN_LOCAL_ENABLED")
-		}
-	})
-
-	t.Run("short name with FORGE_RUN_LOCAL_ENABLED", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://tool-name")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		expectedArgs := []string{"go", "run", "./tool-name", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v", cmd.Args, expectedArgs)
-		}
-	})
-
-	// IMPORTANT FIX (Issue 1.2): Test path normalization to avoid ././path
-	t.Run("internal module with existing ./ prefix", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://./cmd/providers/stub")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		// Should NOT produce ././cmd/providers/stub
-		expectedArgs := []string{"go", "run", "./cmd/providers/stub", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v (should not have double ./)", cmd.Args, expectedArgs)
-		}
-	})
-
-	t.Run("internal module with existing ../ prefix", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		cmd, err := resolveGoEngine("go://../other/cmd/tool")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		// Should preserve ../ prefix without adding ./
-		expectedArgs := []string{"go", "run", "../other/cmd/tool", "--mcp"}
-		if !argsEqual(cmd.Args, expectedArgs) {
-			t.Errorf("args = %v, want %v (should not add ./ to ../)", cmd.Args, expectedArgs)
-		}
-	})
-
-	// IMPORTANT FIX (Issue 1.3): Test version on internal modules errors
-	t.Run("internal module with version returns error", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		_, err := resolveGoEngine("go://cmd/providers/stub@v1.0.0")
-		if err == nil {
-			t.Error("expected error for internal module with version specifier")
-		}
-		// Error message should mention the version
-		if !strings.Contains(err.Error(), "@v1.0.0") {
-			t.Errorf("error should mention the version specifier: %v", err)
-		}
-	})
-
-	t.Run("local path with version returns error", func(t *testing.T) {
-		os.Setenv(EnvRunLocalEnabled, "true")
-		defer os.Unsetenv(EnvRunLocalEnabled)
-
-		_, err := resolveGoEngine("go://./cmd/providers/stub@v1.0.0")
-		if err == nil {
-			t.Error("expected error for local path with version specifier")
-		}
-	})
-}
-
-// argsEqual compares two string slices for equality.
-func argsEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// TestResolveBinaryEngine tests the binary engine resolution.
-func TestResolveBinaryEngine(t *testing.T) {
-	t.Run("absolute path not found", func(t *testing.T) {
-		_, err := resolveBinaryEngine("/this/path/does/not/exist")
-		if err == nil {
-			t.Error("expected error for non-existent path")
-		}
-	})
-
-	t.Run("relative path not found", func(t *testing.T) {
-		_, err := resolveBinaryEngine("./this/does/not/exist")
-		if err == nil {
-			t.Error("expected error for non-existent relative path")
-		}
-	})
-}
-
-// TestStripVersion tests the stripVersion helper function.
-func TestStripVersion(t *testing.T) {
-	tests := []struct {
-		name            string
-		input           string
-		expectedPath    string
-		expectedVersion string
-	}{
-		{
-			name:            "external module with version",
-			input:           "github.com/user/repo/cmd/tool@v1.2.3",
-			expectedPath:    "github.com/user/repo/cmd/tool",
-			expectedVersion: "@v1.2.3",
-		},
-		{
-			name:            "external module without version",
-			input:           "github.com/user/repo/cmd/tool",
-			expectedPath:    "github.com/user/repo/cmd/tool",
-			expectedVersion: "",
-		},
-		{
-			name:            "internal path without version",
-			input:           "cmd/providers/stub",
-			expectedPath:    "cmd/providers/stub",
-			expectedVersion: "",
-		},
-		{
-			name:            "version with latest",
-			input:           "github.com/user/repo@latest",
-			expectedPath:    "github.com/user/repo",
-			expectedVersion: "@latest",
-		},
-		{
-			name:            "version with dirty suffix",
-			input:           "github.com/user/repo@v1.0.0-dirty",
-			expectedPath:    "github.com/user/repo",
-			expectedVersion: "@v1.0.0-dirty",
-		},
-		{
-			name:            "empty string",
-			input:           "",
-			expectedPath:    "",
-			expectedVersion: "",
-		},
-		// IMPORTANT FIX (Issue 4.2): Test malformed inputs
-		{
-			name:            "double @ symbol (malformed)",
-			input:           "github.com/user/repo@v1.0.0@v2.0.0",
-			expectedPath:    "github.com/user/repo",
-			expectedVersion: "@v1.0.0@v2.0.0", // Takes everything after first @
-		},
-		{
-			name:            "@ at start (malformed)",
-			input:           "@v1.0.0",
-			expectedPath:    "",
-			expectedVersion: "@v1.0.0",
-		},
-		{
-			name:            "only @ symbol",
-			input:           "@",
-			expectedPath:    "",
-			expectedVersion: "@",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			path, version := stripVersion(tt.input)
-			if path != tt.expectedPath {
-				t.Errorf("path: got %q, want %q", path, tt.expectedPath)
-			}
-			if version != tt.expectedVersion {
-				t.Errorf("version: got %q, want %q", version, tt.expectedVersion)
-			}
-		})
-	}
-}
-
-// TestIsExternalModule tests the isExternalModule helper function.
-func TestIsExternalModule(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{
-			name:     "github.com path",
-			input:    "github.com/user/repo/cmd/tool",
-			expected: true,
-		},
-		{
-			name:     "gitlab.com path",
-			input:    "gitlab.com/user/repo/cmd/tool",
-			expected: true,
-		},
-		{
-			name:     "custom domain path",
-			input:    "my.company.com/project/cmd/tool",
-			expected: true,
-		},
-		{
-			name:     "internal cmd path",
-			input:    "cmd/providers/stub",
-			expected: false,
-		},
-		{
-			name:     "internal pkg path",
-			input:    "pkg/provider/manager",
-			expected: false,
-		},
-		{
-			name:     "local path with ./",
-			input:    "./cmd/providers/stub",
-			expected: false,
-		},
-		{
-			name:     "local path with ../",
-			input:    "../other/cmd/tool",
-			expected: false,
-		},
-		{
-			name:     "short name without slash",
-			input:    "tool-name",
-			expected: false,
-		},
-		{
-			name:     "empty string",
-			input:    "",
-			expected: false,
-		},
-		{
-			name:     "golang.org path",
-			input:    "golang.org/x/tools/cmd/stringer",
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isExternalModule(tt.input)
-			if result != tt.expected {
-				t.Errorf("isExternalModule(%q) = %v, want %v", tt.input, result, tt.expected)
-			}
-		})
 	}
 }

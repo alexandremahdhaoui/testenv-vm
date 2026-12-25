@@ -46,7 +46,7 @@ func TestCreateInput_JSONRoundtrip(t *testing.T) {
 				Metadata: map[string]string{"build": "12345"},
 				Spec: map[string]any{
 					"providers": []any{
-						map[string]any{"name": "stub", "engine": "go://stub"},
+						map[string]any{"name": "stub", "engine": "forge://stub"},
 					},
 					"vms": []any{
 						map[string]any{"name": "vm1", "memory": float64(2048)},

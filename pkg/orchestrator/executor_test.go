@@ -31,7 +31,7 @@ import (
 // newTestExecutor creates an Executor for testing with a temporary image cache.
 func newTestExecutor(t *testing.T) *Executor {
 	t.Helper()
-	manager := provider.NewManager()
+	manager := provider.NewManager("v1.2.3")
 	store := state.NewStore(t.TempDir())
 	imageMgr, err := image.NewCacheManager(t.TempDir())
 	if err != nil {
@@ -41,7 +41,7 @@ func newTestExecutor(t *testing.T) *Executor {
 }
 
 func TestNewExecutor(t *testing.T) {
-	manager := provider.NewManager()
+	manager := provider.NewManager("v1.2.3")
 	store := state.NewStore(t.TempDir())
 	imageMgr, err := image.NewCacheManager(t.TempDir())
 	if err != nil {

@@ -27,7 +27,7 @@ import (
 // TestRegisterCapabilities tests the RegisterCapabilities method.
 func TestRegisterCapabilities(t *testing.T) {
 	t.Run("register for new provider", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 		caps := &providerv1.CapabilitiesResponse{
 			ProviderName: "test-provider",
 			Version:      "1.0.0",
@@ -54,7 +54,7 @@ func TestRegisterCapabilities(t *testing.T) {
 	})
 
 	t.Run("update existing provider capabilities", func(t *testing.T) {
-		m := NewManager()
+		m := NewManager(versionOfTheTests)
 
 		// First, add a provider
 		m.mu.Lock()
@@ -83,7 +83,7 @@ func TestRegisterCapabilities(t *testing.T) {
 
 // TestSupportsResource tests the SupportsResource method.
 func TestSupportsResource(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	// Set up a provider with capabilities
 	m.mu.Lock()
@@ -140,7 +140,7 @@ func TestSupportsResource(t *testing.T) {
 
 // TestSupportsOperation tests the SupportsOperation method.
 func TestSupportsOperation(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	// Set up a provider with capabilities
 	m.mu.Lock()
@@ -191,7 +191,7 @@ func TestSupportsOperation(t *testing.T) {
 
 // TestGetProviderForResource tests the GetProviderForResource method.
 func TestGetProviderForResource(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	// Set up providers with different capabilities
 	m.mu.Lock()
@@ -324,7 +324,7 @@ func TestGetProviderForResource(t *testing.T) {
 
 // TestRegistryConcurrentAccess tests concurrent access to registry methods.
 func TestRegistryConcurrentAccess(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	// Set up initial state
 	caps := &providerv1.CapabilitiesResponse{
@@ -363,7 +363,7 @@ func TestRegistryConcurrentAccess(t *testing.T) {
 
 // TestSupportsResourceEdgeCases tests edge cases for SupportsResource.
 func TestSupportsResourceEdgeCases(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	t.Run("empty resources list", func(t *testing.T) {
 		m.mu.Lock()
@@ -402,7 +402,7 @@ func TestSupportsResourceEdgeCases(t *testing.T) {
 
 // TestSupportsOperationEdgeCases tests edge cases for SupportsOperation.
 func TestSupportsOperationEdgeCases(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	m.mu.Lock()
 	m.providers["test-provider"] = &ProviderInfo{
@@ -431,7 +431,7 @@ func TestSupportsOperationEdgeCases(t *testing.T) {
 
 // TestGetProviderForResourcePriority tests the priority of provider selection.
 func TestGetProviderForResourcePriority(t *testing.T) {
-	m := NewManager()
+	m := NewManager(versionOfTheTests)
 
 	// Set up multiple providers that support the same resource
 	m.mu.Lock()

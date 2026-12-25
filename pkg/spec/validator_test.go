@@ -43,7 +43,7 @@ func TestValidate(t *testing.T) {
 			name: "valid minimal spec passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 			},
 			wantErr: false,
@@ -54,7 +54,7 @@ func TestValidate(t *testing.T) {
 				StateDir:    "/tmp/state",
 				ArtifactDir: "/tmp/artifacts",
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test", Default: true},
+					{Name: "provider1", Engine: "forge://test", Default: true},
 				},
 				DefaultProvider: "provider1",
 				Keys: []v1.KeyResource{
@@ -80,7 +80,7 @@ func TestValidate(t *testing.T) {
 			name: "defaultProvider not found fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				DefaultProvider: "nonexistent",
 			},
@@ -91,8 +91,8 @@ func TestValidate(t *testing.T) {
 			name: "defaultProvider and Default:true mismatch fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test", Default: true},
-					{Name: "provider2", Engine: "go://test2"},
+					{Name: "provider1", Engine: "forge://test", Default: true},
+					{Name: "provider2", Engine: "forge://test2"},
 				},
 				DefaultProvider: "provider2",
 			},
@@ -133,23 +133,23 @@ func TestValidateProviders(t *testing.T) {
 		{
 			name: "single provider passes",
 			providers: []v1.ProviderConfig{
-				{Name: "provider1", Engine: "go://test"},
+				{Name: "provider1", Engine: "forge://test"},
 			},
 			wantErr: false,
 		},
 		{
 			name: "multiple providers with one default passes",
 			providers: []v1.ProviderConfig{
-				{Name: "provider1", Engine: "go://test", Default: true},
-				{Name: "provider2", Engine: "go://test2"},
+				{Name: "provider1", Engine: "forge://test", Default: true},
+				{Name: "provider2", Engine: "forge://test2"},
 			},
 			wantErr: false,
 		},
 		{
 			name: "multiple providers with no default fails",
 			providers: []v1.ProviderConfig{
-				{Name: "provider1", Engine: "go://test"},
-				{Name: "provider2", Engine: "go://test2"},
+				{Name: "provider1", Engine: "forge://test"},
+				{Name: "provider2", Engine: "forge://test2"},
 			},
 			wantErr:   true,
 			errSubstr: "no default provider specified",
@@ -157,8 +157,8 @@ func TestValidateProviders(t *testing.T) {
 		{
 			name: "multiple providers with multiple defaults fails",
 			providers: []v1.ProviderConfig{
-				{Name: "provider1", Engine: "go://test", Default: true},
-				{Name: "provider2", Engine: "go://test2", Default: true},
+				{Name: "provider1", Engine: "forge://test", Default: true},
+				{Name: "provider2", Engine: "forge://test2", Default: true},
 			},
 			wantErr:   true,
 			errSubstr: "multiple providers marked as default",
@@ -166,7 +166,7 @@ func TestValidateProviders(t *testing.T) {
 		{
 			name: "missing name fails",
 			providers: []v1.ProviderConfig{
-				{Name: "", Engine: "go://test"},
+				{Name: "", Engine: "forge://test"},
 			},
 			wantErr:   true,
 			errSubstr: "name is required",
@@ -182,8 +182,8 @@ func TestValidateProviders(t *testing.T) {
 		{
 			name: "duplicate names fails",
 			providers: []v1.ProviderConfig{
-				{Name: "provider1", Engine: "go://test", Default: true},
-				{Name: "provider1", Engine: "go://test2"},
+				{Name: "provider1", Engine: "forge://test", Default: true},
+				{Name: "provider1", Engine: "forge://test2"},
 			},
 			wantErr:   true,
 			errSubstr: "duplicate provider name",
@@ -555,7 +555,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "provider reference not found fails - key",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Keys: []v1.KeyResource{
 					{Name: "key1", Provider: "nonexistent", Spec: v1.KeySpec{Type: "rsa"}},
@@ -568,7 +568,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "provider reference not found fails - network",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "net1", Kind: "bridge", Provider: "nonexistent"},
@@ -581,7 +581,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "provider reference not found fails - vm",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Vms: []v1.VMResource{
 					{Name: "vm1", Provider: "nonexistent", Spec: v1.VMSpec{Memory: 1024, Vcpus: 2}},
@@ -594,7 +594,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "network AttachTo not found fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{
@@ -613,7 +613,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "network self-reference fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{
@@ -632,7 +632,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "VM network not found fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Vms: []v1.VMResource{
 					{
@@ -652,8 +652,8 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "valid cross-references pass",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test", Default: true},
-					{Name: "provider2", Engine: "go://test2"},
+					{Name: "provider1", Engine: "forge://test", Default: true},
+					{Name: "provider2", Engine: "forge://test2"},
 				},
 				Keys: []v1.KeyResource{
 					{Name: "key1", Provider: "provider1", Spec: v1.KeySpec{Type: "rsa"}},
@@ -680,7 +680,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "valid AttachTo between networks passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "bridge1", Kind: "bridge"},
@@ -693,7 +693,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "templated attachTo passes Phase 1 validation",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -712,7 +712,7 @@ func TestValidateCrossReferences(t *testing.T) {
 			name: "templated attachTo with typo fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -828,7 +828,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "valid template ref to existing network passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -847,7 +847,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "template ref to non-existent network fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{
@@ -866,7 +866,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "template ref to non-existent key fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Vms: []v1.VMResource{
 					{
@@ -893,7 +893,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "valid template ref to existing key passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Keys: []v1.KeyResource{
 					{Name: "my-key", Spec: v1.KeySpec{Type: "ed25519"}},
@@ -922,7 +922,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "Env references are skipped (no error for missing env vars)",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Vms: []v1.VMResource{
 					{
@@ -943,7 +943,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "template ref to non-existent image fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Vms: []v1.VMResource{
 					{
@@ -965,7 +965,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "valid template ref to existing image passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04"}},
@@ -989,7 +989,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "template ref to image alias passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu-24-04", Spec: v1.ImageSpec{Source: "ubuntu:24.04", Alias: "ubuntu"}},
@@ -1013,7 +1013,7 @@ func TestValidateTemplateRefsExist(t *testing.T) {
 			name: "spec with no template refs passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "net1", Kind: "bridge"},
@@ -1050,7 +1050,7 @@ func TestValidateEarlyTemplatedFields(t *testing.T) {
 			name: "network with templated attachTo is marked",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -1070,7 +1070,7 @@ func TestValidateEarlyTemplatedFields(t *testing.T) {
 			name: "network with literal attachTo is not marked",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -1090,7 +1090,7 @@ func TestValidateEarlyTemplatedFields(t *testing.T) {
 			name: "VM with templated network is marked",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "test-net", Kind: "bridge"},
@@ -1113,7 +1113,7 @@ func TestValidateEarlyTemplatedFields(t *testing.T) {
 			name: "multiple templated fields are all marked",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Networks: []v1.NetworkResource{
 					{Name: "parent-net", Kind: "bridge"},
@@ -1358,7 +1358,7 @@ func TestValidateImages(t *testing.T) {
 			name: "empty images passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{},
 			},
@@ -1368,7 +1368,7 @@ func TestValidateImages(t *testing.T) {
 			name: "valid well-known image passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04"}},
@@ -1380,7 +1380,7 @@ func TestValidateImages(t *testing.T) {
 			name: "valid HTTPS URL with SHA256 passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{
@@ -1398,7 +1398,7 @@ func TestValidateImages(t *testing.T) {
 			name: "image without name fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "", Spec: v1.ImageSpec{Source: "ubuntu:24.04"}},
@@ -1411,7 +1411,7 @@ func TestValidateImages(t *testing.T) {
 			name: "image without source fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "test", Spec: v1.ImageSpec{Source: ""}},
@@ -1424,7 +1424,7 @@ func TestValidateImages(t *testing.T) {
 			name: "HTTP URL fails (only HTTPS allowed)",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{
@@ -1443,7 +1443,7 @@ func TestValidateImages(t *testing.T) {
 			name: "custom URL without SHA256 fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{
@@ -1461,7 +1461,7 @@ func TestValidateImages(t *testing.T) {
 			name: "well-known image without SHA256 passes (checksum optional)",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{
@@ -1479,7 +1479,7 @@ func TestValidateImages(t *testing.T) {
 			name: "duplicate image name fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04"}},
@@ -1493,7 +1493,7 @@ func TestValidateImages(t *testing.T) {
 			name: "alias conflicting with name fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04"}},
@@ -1507,7 +1507,7 @@ func TestValidateImages(t *testing.T) {
 			name: "name conflicting with prior alias fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "first", Spec: v1.ImageSpec{Source: "ubuntu:24.04", Alias: "conflict"}},
@@ -1521,7 +1521,7 @@ func TestValidateImages(t *testing.T) {
 			name: "duplicate alias fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04", Alias: "my-image"}},
@@ -1535,7 +1535,7 @@ func TestValidateImages(t *testing.T) {
 			name: "valid alias passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04", Alias: "noble"}},
@@ -1547,7 +1547,7 @@ func TestValidateImages(t *testing.T) {
 			name: "unknown source (not well-known, not URL) fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "test", Spec: v1.ImageSpec{Source: "invalid:source"}},
@@ -1560,7 +1560,7 @@ func TestValidateImages(t *testing.T) {
 			name: "imageCacheDir with valid path passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				ImageCacheDir: "/tmp/images",
 			},
@@ -1570,7 +1570,7 @@ func TestValidateImages(t *testing.T) {
 			name: "imageCacheDir with whitespace-only fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				ImageCacheDir: "   ",
 			},
@@ -1581,7 +1581,7 @@ func TestValidateImages(t *testing.T) {
 			name: "multiple valid images pass",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "ubuntu", Spec: v1.ImageSpec{Source: "ubuntu:24.04", Alias: "noble"}},
@@ -1642,7 +1642,7 @@ func TestValidateImages_WithCustomRegistry(t *testing.T) {
 			name: "custom well-known image passes",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{Name: "test-img", Spec: v1.ImageSpec{Source: "test:1.0"}},
@@ -1654,7 +1654,7 @@ func TestValidateImages_WithCustomRegistry(t *testing.T) {
 			name: "original well-known image (ubuntu:24.04) now fails",
 			spec: &v1.Spec{
 				Providers: []v1.ProviderConfig{
-					{Name: "provider1", Engine: "go://test"},
+					{Name: "provider1", Engine: "forge://test"},
 				},
 				Images: []v1.ImageResource{
 					{

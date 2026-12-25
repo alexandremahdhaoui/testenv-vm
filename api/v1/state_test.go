@@ -49,7 +49,7 @@ func TestEnvironmentState_JSONRoundtrip(t *testing.T) {
 				Spec: &Spec{
 					StateDir: "/tmp/state",
 					Providers: []ProviderConfig{
-						{Name: "stub", Engine: "go://stub"},
+						{Name: "stub", Engine: "forge://stub"},
 					},
 				},
 				Resources: ResourceMap{

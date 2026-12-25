@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexandremahdhaoui/forge/pkg/allowlisttest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -151,6 +152,19 @@ func createWithProvider(t *testing.T, workDir, declaredStateDir, engine string) 
 		t.Fatalf("create failed: %s", answer.message)
 	}
 	return answer
+}
+
+func TestAnAddressWithoutAVersionStartsTheProviderOfTheSameBuild(t *testing.T) {
+	allowlisttest.Allow(t, "github.com/alexandremahdhaoui")
+	t.Setenv("PATH", filepath.Dir(stubProviderBinary)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	workDir := t.TempDir()
+
+	created := createWithProvider(t, workDir, "", "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub")
+
+	deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
+	if deleted.failed {
+		t.Fatalf("delete failed: %s", deleted.message)
+	}
 }
 
 func deleteArgs(metadata map[string]string) map[string]any {

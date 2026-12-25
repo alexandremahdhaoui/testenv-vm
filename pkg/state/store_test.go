@@ -556,7 +556,7 @@ func TestStateWithComplexSpec(t *testing.T) {
 		Providers: []v1.ProviderConfig{
 			{
 				Name:    "stub",
-				Engine:  "go://./internal/providers/stub",
+				Engine:  "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub",
 				Default: true,
 			},
 		},
