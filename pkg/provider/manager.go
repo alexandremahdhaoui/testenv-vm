@@ -219,7 +219,7 @@ func (m *Manager) List() []string {
 
 func (m *Manager) commandOf(engine string) (*exec.Cmd, error) {
 	if address, isOldForm := strings.CutPrefix(engine, "go://"); isOldForm {
-		return nil, fmt.Errorf("the scheme of %q does not exist any more, write %q", engine, "forge://"+address)
+		return nil, fmt.Errorf("the scheme of %q does not exist any more, write %q: a complete address starts with its host, for example github.com", engine, "forge://"+address)
 	}
 	if !strings.Contains(engine, "://") {
 		return commandOfProgram(engine)

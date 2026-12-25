@@ -51,11 +51,12 @@ func TestTheImageStepRefusesAMachineWithoutAReadableKernelByName(t *testing.T) {
 		want     []string
 	}{
 		{name: "a readable kernel in boot", files: map[string]os.FileMode{"boot/vmlinuz-1": 0o644}},
+		{name: "a readable kernel without compression in boot", files: map[string]os.FileMode{"boot/vmlinux-1": 0o644}},
 		{name: "a readable kernel beside its modules", files: map[string]os.FileMode{"lib/modules/1/vmlinuz": 0o644}},
 		{
 			name:  "no kernel at all",
 			files: map[string]os.FileMode{"boot/config-1": 0o644},
-			want:  []string{"boot/vmlinuz-*", "lib/modules/*/vmlinuz", installKernel},
+			want:  []string{"boot/vmlinu?-*", "lib/modules/*/vmlinuz", installKernel},
 		},
 		{
 			name:  "a kernel that only root reads",
@@ -111,6 +112,29 @@ func TestTheImageStepRefusesAMachineWithoutAReadableKernelByName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTheImageStepChecksTheKernelBeforeItDownloadsTheImage(t *testing.T) {
+	programs := t.TempDir()
+	if err := os.WriteFile(filepath.Join(programs, "virt-customize"), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatalf("writing the program virt-customize: %v", err)
+	}
+	t.Setenv("PATH", programs+string(os.PathListSeparator)+os.Getenv("PATH"))
+	missingKernel := filepath.Join(programs, "vmlinuz-missing")
+	t.Setenv("SUPERMIN_KERNEL", missingKernel)
+	images, err := NewCacheManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("creating the image cache: %v", err)
+	}
+
+	_, err = images.EnsureImage(t.Context(), "base", v1.ImageSpec{
+		Source:    "https://127.0.0.1:1/no-server-answers-here.qcow2",
+		Customize: &v1.ImageCustomizeSpec{Packages: []string{"curl"}},
+	})
+
+	if err == nil || !strings.Contains(err.Error(), missingKernel) {
+		t.Errorf("the image step answered %v, want a refusal that names %s", err, missingKernel)
 	}
 }
 

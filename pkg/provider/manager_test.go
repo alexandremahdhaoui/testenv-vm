@@ -245,7 +245,7 @@ func TestAnAddressWithTheSchemeGoIsRefusedWithItsNewForm(t *testing.T) {
 	if err == nil {
 		t.Fatal("the manager accepts an address with the scheme go://")
 	}
-	for _, part := range []string{`"libvirt"`, `"go://github.com/user/repo/cmd/tool@v1.0.0"`, `"forge://github.com/user/repo/cmd/tool@v1.0.0"`} {
+	for _, part := range []string{`"libvirt"`, `"go://github.com/user/repo/cmd/tool@v1.0.0"`, `"forge://github.com/user/repo/cmd/tool@v1.0.0"`, "complete address"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("the refusal %q does not name %s", err, part)
 		}

@@ -296,6 +296,8 @@ A kernel in another directory works without root. Name it with the variables `SU
 
 ## When a Deletion Fails
 
+Delete every environment with the old testenv-vm before you update from v0.16.0 or older. The record of an old environment names its provider with `go://`, and the new testenv-vm refuses this scheme, so the virtual machines stay.
+
 A failed `delete` returns an error and keeps the record of the environment. The record is the file `{stateDir}/state/testenv-<testID>.json`, and the error names its full path. Run `forge test delete-env <stage> <testID>` again when the provider works.
 
 Some providers can never delete a resource, for example because the machine that held it is gone. In this case follow three steps:

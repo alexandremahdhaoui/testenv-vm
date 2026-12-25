@@ -58,7 +58,7 @@ func checkKernel(root string, getenv func(string) string) error {
 		return err
 	}
 	if len(kernels) == 0 {
-		return fmt.Errorf("virt-customize needs a kernel, and this machine has none in /boot/vmlinuz-* or /lib/modules/*/vmlinuz; run once: %s", installKernel)
+		return fmt.Errorf("virt-customize needs a kernel, and this machine has none in /boot/vmlinu?-* or /lib/modules/*/vmlinuz; run once: %s", installKernel)
 	}
 	for _, kernel := range kernels {
 		if err := checkReadable(kernel); err != nil {
@@ -69,7 +69,7 @@ func checkKernel(root string, getenv func(string) string) error {
 }
 
 func kernelsBelow(root string) ([]string, error) {
-	for _, pattern := range []string{"lib/modules/*/vmlinuz", "boot/vmlinuz-*"} {
+	for _, pattern := range []string{"lib/modules/*/vmlinuz", "boot/vmlinu?-*"} {
 		kernels, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			return nil, fmt.Errorf("looking for kernels in %s: %w", pattern, err)
