@@ -184,6 +184,18 @@ func (m *Manager) Call(ctx context.Context, provider, tool string, input interfa
 	return info.Client.CallUntilAnswered(ctx, tool, input)
 }
 
+func (m *Manager) Delete(ctx context.Context, provider, tool, name string, recorded map[string]any) (*providerv1.OperationResult, error) {
+	info, err := m.running(provider)
+	if err != nil {
+		return nil, err
+	}
+	request := &providerv1.DeleteRequest{Name: name}
+	if info.Capabilities != nil && info.Capabilities.DeletesFromRecorded {
+		request.Recorded = recorded
+	}
+	return m.Call(ctx, provider, tool, request)
+}
+
 func (m *Manager) GetInfo(name string) (*ProviderInfo, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

@@ -16,6 +16,7 @@ package libvirt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -354,16 +355,20 @@ func (p *Provider) VMList(filter map[string]any) *providerv1.OperationResult {
 	return providerv1.SuccessResult(vms)
 }
 
-func (p *Provider) VMDelete(name string) *providerv1.OperationResult {
+func (p *Provider) VMDelete(name string, recordedFiles ...string) *providerv1.OperationResult {
 	if p.vmIsStarting(name) {
 		return providerv1.ErrorResult(providerv1.NewResourceBusyError("vm", name))
 	}
 
-	ownFiles, err := p.removeDomain(name)
+	attachedFiles, err := p.removeDomain(name)
 	if err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
-	if err := removeFiles(append(ownFiles, p.diskPath(name), p.cloudInitISOPath(name))...); err != nil {
+	isOwnFile := func(path string) bool { return isFileOfMachine(path, name) }
+	if err := errors.Join(
+		removeFiles(append(attachedFiles, p.diskPath(name), p.cloudInitISOPath(name))...),
+		removeRecordedFiles(isOwnFile, recordedFiles),
+	); err != nil {
 		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
 	}
 

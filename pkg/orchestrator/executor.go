@@ -372,11 +372,7 @@ func (e *Executor) deleteResource(
 		return fmt.Errorf("unknown resource kind: %s", ref.Kind)
 	}
 
-	request := &providerv1.DeleteRequest{
-		Name: prefixedName(isoConfig, ref.Name),
-	}
-
-	result, err := e.manager.Call(ctx, providerName, tool, request)
+	result, err := e.manager.Delete(ctx, providerName, tool, prefixedName(isoConfig, ref.Name), resourceState.State)
 	if err != nil {
 		return fmt.Errorf("provider call failed: %w", err)
 	}

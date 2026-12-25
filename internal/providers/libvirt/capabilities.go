@@ -20,9 +20,10 @@ import (
 
 func (p *Provider) Capabilities() *providerv1.CapabilitiesResponse {
 	return &providerv1.CapabilitiesResponse{
-		ProviderName:       "libvirt",
-		Version:            p.Version(),
-		ConcurrentRequests: true,
+		ProviderName:        "libvirt",
+		Version:             p.Version(),
+		ConcurrentRequests:  true,
+		DeletesFromRecorded: true,
 		Resources: []providerv1.ResourceCapability{
 			{Kind: "key", Operations: []string{"create", "get", "list", "delete"}},
 			{Kind: "network", Operations: []string{"create", "get", "list", "delete"}},

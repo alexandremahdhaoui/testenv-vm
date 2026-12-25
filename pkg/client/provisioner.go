@@ -495,7 +495,7 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 		providerName = rp.defaultProv
 	}
 
-	deleteErr := rp.deleteFromProvider(ctx, providerName, name)
+	deleteErr := rp.deleteFromProvider(ctx, providerName, name, resourceState.State)
 	delete(rp.templateCtx.VMs, name)
 
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -514,10 +514,8 @@ func (rp *RuntimeProvisioner) DeleteVM(ctx context.Context, name string) error {
 	return nil
 }
 
-func (rp *RuntimeProvisioner) deleteFromProvider(ctx context.Context, providerName, name string) error {
-	result, err := rp.manager.Call(ctx, providerName, "vm_delete", &providerv1.DeleteRequest{
-		Name: ProviderResourceName(rp.namePrefix, name),
-	})
+func (rp *RuntimeProvisioner) deleteFromProvider(ctx context.Context, providerName, name string, recorded map[string]any) error {
+	result, err := rp.manager.Delete(ctx, providerName, "vm_delete", ProviderResourceName(rp.namePrefix, name), recorded)
 	if err != nil {
 		return fmt.Errorf("provider call failed: %w", err)
 	}

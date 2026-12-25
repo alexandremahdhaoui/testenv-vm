@@ -281,10 +281,11 @@ type OperationError struct {
 
 // Provider self-description
 type CapabilitiesResponse struct {
-    ProviderName       string
-    Version            string
-    ConcurrentRequests bool     // JSON key concurrentRequests
-    Resources          []ResourceCapability
+    ProviderName        string
+    Version             string
+    ConcurrentRequests  bool     // JSON key concurrentRequests
+    DeletesFromRecorded bool     // JSON key deletesFromRecorded
+    Resources           []ResourceCapability
 }
 ```
 
@@ -311,6 +312,8 @@ Communication uses MCP over JSON-RPC 2.0 on stdio. Each provider process reads J
 | key_delete           | Delete key pair                |
 
 **Several requests at once.** A provider sets `concurrentRequests` to true in its capabilities when it can work on several requests at the same time. testenv-vm sends one request at a time to a provider that does not set it, so a provider of an older version keeps working.
+
+**Deletion from the record.** A provider sets `deletesFromRecorded` to true in its capabilities when its delete tools read the field `recorded`. This field holds the state that the provider returned for the resource when it created it, so the provider also finds files that an earlier version wrote into another directory. The libvirt provider deletes a recorded path only when it is a regular file with the name of the resource and lies behind no link. It refuses any other path by name. A provider that does not set the capability never gets the field.
 
 **Cancel.** testenv-vm sends the MCP notification `notifications/cancelled` with the `requestId` when it no longer wants the result of a request. A provider must still answer that request, with an error or with the resource, because testenv-vm deletes the resource only after the answer. A provider that ignores the notification only makes the cancel slower.
 

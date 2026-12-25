@@ -40,10 +40,11 @@ const (
 )
 
 type CapabilitiesResponse struct {
-	ProviderName       string               `json:"providerName"`
-	Version            string               `json:"version"`
-	ConcurrentRequests bool                 `json:"concurrentRequests,omitempty"`
-	Resources          []ResourceCapability `json:"resources"`
+	ProviderName        string               `json:"providerName"`
+	Version             string               `json:"version"`
+	ConcurrentRequests  bool                 `json:"concurrentRequests,omitempty"`
+	DeletesFromRecorded bool                 `json:"deletesFromRecorded,omitempty"`
+	Resources           []ResourceCapability `json:"resources"`
 }
 
 type ResourceCapability struct {
@@ -63,8 +64,9 @@ type ListRequest struct {
 }
 
 type DeleteRequest struct {
-	Name  string `json:"name"`
-	Force bool   `json:"force,omitempty"`
+	Name     string         `json:"name"`
+	Force    bool           `json:"force,omitempty"`
+	Recorded map[string]any `json:"recorded,omitempty"`
 }
 
 type ListResult struct {

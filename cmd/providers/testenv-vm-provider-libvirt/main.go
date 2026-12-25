@@ -235,7 +235,7 @@ func makeKeyListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallTool
 func makeKeyDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("key_delete called: name=%s", input.Name)
-		result := p.KeyDelete(input.Name)
+		result := p.KeyDelete(input.Name, libvirt.RecordedKeyFiles(input.Recorded)...)
 		mcpResult, artifact := toMCPResult(result)
 		return mcpResult, artifact, nil
 	}
@@ -307,7 +307,7 @@ func makeVMListHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolR
 func makeVMDeleteHandler(p *libvirt.Provider) func(context.Context, *mcp.CallToolRequest, providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, input providerv1.DeleteRequest) (*mcp.CallToolResult, any, error) {
 		log.Printf("vm_delete called: name=%s", input.Name)
-		result := p.VMDelete(input.Name)
+		result := p.VMDelete(input.Name, libvirt.RecordedMachineFiles(input.Recorded)...)
 		mcpResult, artifact := toMCPResult(result)
 		return mcpResult, artifact, nil
 	}

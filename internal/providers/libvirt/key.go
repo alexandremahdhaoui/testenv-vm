@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/pem"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -102,7 +103,7 @@ func (p *Provider) KeyList(filter map[string]any) *providerv1.OperationResult {
 	return providerv1.SuccessResult(keys)
 }
 
-func (p *Provider) KeyDelete(name string) *providerv1.OperationResult {
+func (p *Provider) KeyDelete(name string, recordedFiles ...string) *providerv1.OperationResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -124,8 +125,10 @@ func (p *Provider) KeyDelete(name string) *providerv1.OperationResult {
 	if key != nil {
 		privateKeyPath, publicKeyPath = key.PrivateKeyPath, key.PublicKeyPath
 	}
-	_ = os.Remove(privateKeyPath)
-	_ = os.Remove(publicKeyPath)
+	isOwnFile := func(path string) bool { return filepath.Base(path) == name || filepath.Base(path) == name+".pub" }
+	if err := errors.Join(removeFiles(privateKeyPath, publicKeyPath), removeRecordedFiles(isOwnFile, recordedFiles)); err != nil {
+		return providerv1.ErrorResult(providerv1.NewProviderError(err.Error(), true))
+	}
 
 	delete(p.keys, name)
 	return providerv1.SuccessResult(nil)

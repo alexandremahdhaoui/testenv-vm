@@ -78,12 +78,57 @@ func (p *Provider) ownFilesOf(dom libvirt.Domain) ([]string, error) {
 	}
 	var files []string
 	for _, disk := range domain.Disks {
-		inStateDir := filepath.Join(filepath.Base(filepath.Dir(disk.Source.File)), filepath.Base(disk.Source.File))
-		if inStateDir == filepath.Join("disks", dom.Name+".qcow2") || inStateDir == filepath.Join("cloudinit", dom.Name+".iso") {
+		if isFileOfMachine(disk.Source.File, dom.Name) {
 			files = append(files, disk.Source.File)
 		}
 	}
 	return files, nil
+}
+
+func isFileOfMachine(path, name string) bool {
+	inStateDir := filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))
+	return inStateDir == filepath.Join("disks", name+".qcow2") || inStateDir == filepath.Join("cloudinit", name+".iso")
+}
+
+func RecordedMachineFiles(recorded map[string]any) []string {
+	providerState, _ := recorded["providerState"].(map[string]any)
+	return recordedPaths(providerState, "diskPath", "cloudInitISO")
+}
+
+func RecordedKeyFiles(recorded map[string]any) []string {
+	return recordedPaths(recorded, "privateKeyPath", "publicKeyPath")
+}
+
+func recordedPaths(recorded map[string]any, fields ...string) []string {
+	var paths []string
+	for _, field := range fields {
+		if path, _ := recorded[field].(string); path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+func removeRecordedFiles(isOwnFile func(path string) bool, paths []string) error {
+	var failures []error
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("looking at the recorded file %s: %w", path, err))
+			continue
+		}
+		direct, err := filepath.EvalSymlinks(path)
+		if err != nil || direct != path || !filepath.IsAbs(path) || !info.Mode().IsRegular() || !isOwnFile(path) {
+			failures = append(failures, fmt.Errorf("the record names %s, which is no regular file of this resource or lies behind a link: "+
+				"look at it, delete it by hand and delete the environment again", path))
+			continue
+		}
+		failures = append(failures, removeFiles(path))
+	}
+	return errors.Join(failures...)
 }
 
 func (p *Provider) removeNetwork(name string) error {

@@ -18,6 +18,7 @@ package orchestrator
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -75,6 +76,29 @@ func TestASecondCreateWithTheSameIDNeverReplacesTheRecordOfRunningMachines(t *te
 		t.Fatalf("Delete() error = %v", err)
 	}
 	assertNothingLeft(t, provider)
+}
+
+func TestADeletionHandsTheRecordedStateOnlyToAProviderThatAsksForIt(t *testing.T) {
+	for _, asks := range []bool{true, false} {
+		provider := newFaultyStub(t)
+		if asks {
+			provider.start("deletes-from-recorded")
+		}
+		stateDir := t.TempDir()
+		mustCreate(t, orchestratorIn(t, stateDir), provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, []any{smallVM("a", "one", "a")}))
+
+		if err := deleteEnv(orchestratorIn(t, stateDir)); err != nil {
+			t.Fatalf("Delete() error = %v", err)
+		}
+
+		arguments, err := os.ReadFile(filepath.Join(provider.dir, "arguments.vm_delete."+shortHash("env")+"-a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if handed := strings.Contains(string(arguments), `"recorded":{`); handed != asks {
+			t.Errorf("the provider asks = %v, and got %s", asks, arguments)
+		}
+	}
 }
 
 func TestTheErrorNamesTheRecordToRemoveWhenAProviderNeverDeletes(t *testing.T) {

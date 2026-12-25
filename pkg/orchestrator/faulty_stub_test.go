@@ -132,6 +132,9 @@ func faultyStubAnswer(ctx context.Context, provider *stub.Provider, dir, tool st
 		if err := appendLine(trace, "begin "+tool+" "+named.Name); err != nil {
 			return nil, err
 		}
+		if err := os.WriteFile(filepath.Join(dir, "arguments."+tool+"."+named.Name), arguments, 0o600); err != nil {
+			return nil, err
+		}
 		operation := faultyStubOperations.Add(1)
 		killEngineAsTold(dir, operation, "before")
 		defer func() {
@@ -155,6 +158,7 @@ func faultyStubAnswer(ctx context.Context, provider *stub.Provider, dir, tool st
 		if fileExists(filepath.Join(dir, "silent-on-concurrency")) {
 			capabilities.ConcurrentRequests = false
 		}
+		capabilities.DeletesFromRecorded = fileExists(filepath.Join(dir, "deletes-from-recorded"))
 		return providerv1.SuccessResult(capabilities), nil
 	case "key_create":
 		var request providerv1.KeyCreateRequest
