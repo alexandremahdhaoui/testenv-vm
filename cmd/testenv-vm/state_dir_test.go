@@ -529,23 +529,70 @@ func TestASecondDeleteOfTheSameEntrySucceeds(t *testing.T) {
 	}
 }
 
-func TestDeleteAcceptsTheRecordOfAnOlderEngineInTheDirectoryOfTheEntry(t *testing.T) {
-	project := t.TempDir()
-	stateDir := filepath.Join(project, "declared")
-	created := createWithDeclaredStateDir(t, project, stateDir)
-	path := filepath.Join(stateDir, "state", "testenv-env.json")
+func turnIntoTheRecordOfAnOlderEngine(t *testing.T, stateDir string) {
+	t.Helper()
 	record := map[string]any{}
 	if err := json.Unmarshal([]byte(recordOfTheFirstEntry(t, stateDir)), &record); err != nil {
-		t.Fatalf("parsing %s: %v", path, err)
+		t.Fatalf("parsing the record in %s: %v", stateDir, err)
 	}
 	delete(record, "entryDigest")
 	older, err := json.Marshal(record)
 	if err != nil {
 		t.Fatalf("writing the record of an older engine: %v", err)
 	}
-	if err := os.WriteFile(path, older, 0o600); err != nil {
-		t.Fatalf("writing %s: %v", path, err)
+	overwriteTheRecord(t, stateDir, older)
+}
+
+func overwriteTheRecord(t *testing.T, stateDir string, content []byte) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(stateDir, "state", "testenv-env.json"), content, 0o600); err != nil {
+		t.Fatalf("writing the record in %s: %v", stateDir, err)
 	}
+}
+
+func TestDeleteRefusesTheRecordOfAnOlderEngineWhenTheMetadataNamesAnotherDirectory(t *testing.T) {
+	project := t.TempDir()
+	stateDir := filepath.Join(project, "declared")
+	createWithDeclaredStateDir(t, project, stateDir)
+	turnIntoTheRecordOfAnOlderEngine(t, stateDir)
+	before := recordOfTheFirstEntry(t, stateDir)
+
+	deleted := deleteEntry(t, entryOfForge{
+		project: project, stateDir: stateDir, network: "one", provider: stubProviderBinary,
+		metadata: map[string]string{"testenv-vm.stateDir": filepath.Join(project, "another")},
+	})
+
+	if !deleted.failed {
+		t.Error("delete reported success for a record that names no entry")
+	}
+	if after := recordOfTheFirstEntry(t, stateDir); after != before {
+		t.Errorf("the refused delete changed the record from %s to %s", before, after)
+	}
+}
+
+func TestDeleteRefusesARecordThatItCannotRead(t *testing.T) {
+	for _, declared := range []string{"created", "another"} {
+		project := t.TempDir()
+		stateDir := filepath.Join(project, "created")
+		created := createWithDeclaredStateDir(t, project, stateDir)
+		overwriteTheRecord(t, stateDir, []byte("{"))
+
+		deleted := deleteEntry(t, entryOfForge{
+			project: project, stateDir: filepath.Join(project, declared), network: "one", provider: stubProviderBinary,
+			metadata: created.metadata,
+		})
+
+		if !deleted.failed || !strings.Contains(deleted.message, "reading the record of test environment") {
+			t.Errorf("stateDir %q: delete answered failed=%v %q, want a refusal that names the record", declared, deleted.failed, deleted.message)
+		}
+	}
+}
+
+func TestDeleteAcceptsTheRecordOfAnOlderEngineInTheDirectoryOfTheEntry(t *testing.T) {
+	project := t.TempDir()
+	stateDir := filepath.Join(project, "declared")
+	created := createWithDeclaredStateDir(t, project, stateDir)
+	turnIntoTheRecordOfAnOlderEngine(t, stateDir)
 
 	deleted := deleteEntry(t, entryOfForge{
 		project: project, stateDir: stateDir, network: "one", provider: stubProviderBinary, metadata: created.metadata,

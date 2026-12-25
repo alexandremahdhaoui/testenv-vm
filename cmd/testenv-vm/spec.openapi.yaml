@@ -117,7 +117,7 @@ components:
         source:
           type: string
           minLength: 1
-          description: Image source- either a well-known reference or an HTTPS URL.
+          description: Image source - either a well-known reference or an HTTPS URL.
         sha256:
           type: string
           description: Expected SHA256 checksum of the image file.
@@ -173,7 +173,7 @@ components:
         type:
           type: string
           minLength: 1
-          description: 'Key type:rsa, ed25519, ecdsa.'
+          description: 'Key type: rsa, ed25519, ecdsa.'
         bits:
           type: integer
           description: Key size in bits.
@@ -361,7 +361,7 @@ components:
         size:
           type: string
           minLength: 1
-          description: 'Disk size(e.g., 20G).'
+          description: 'Disk size (e.g., 20G).'
         bus:
           type: string
           description: 'Disk bus: virtio, sata, scsi or ide. Empty means virtio.'
@@ -418,7 +418,7 @@ components:
         name:
           type: string
           minLength: 1
-          description: Interface name pattern(e.g., ens2, en*, eth*).
+          description: Interface name pattern (e.g., ens2, en*, eth*).
         dhcp4:
           type: boolean
           description: Enables DHCP for IPv4. Defaults to false if addresses is set.
