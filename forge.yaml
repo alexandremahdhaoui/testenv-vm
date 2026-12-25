@@ -21,6 +21,10 @@ build:
     src: ./cmd/testenv-vm
     engine: forge://forge-dev
 
+  - name: format-code
+    src: .
+    engine: forge://go-format
+
   - name: testenv-vm
     src: ./cmd/testenv-vm
     dest: ./build/bin
@@ -45,8 +49,11 @@ test:
   - name: lint-tags
     runner: forge://go-lint-tags
 
-  - name: lint-licenses
-    runner: forge://go-lint-licenses
+  - name: lint-license
+    runner: forge://license-lint
+    spec:
+      exclude:
+        - .gitignore
 
   - name: lint
     runner: forge://go-lint

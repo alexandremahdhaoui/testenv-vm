@@ -251,7 +251,7 @@ func TestCopyToReadsFileAndGeneratesCorrectCommand(t *testing.T) {
 	tmpDir := t.TempDir()
 	localFile := filepath.Join(tmpDir, "test.txt")
 	content := "test content for copy"
-	if err := os.WriteFile(localFile, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(localFile, []byte(content), 0o644); err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
 

@@ -473,7 +473,7 @@ func TestClientFileCopyFormatting(t *testing.T) {
 
 	// Create a temp file to copy
 	tmpFile := filepath.Join(t.TempDir(), "test.txt")
-	err := os.WriteFile(tmpFile, []byte("test content"), 0644)
+	err := os.WriteFile(tmpFile, []byte("test content"), 0o644)
 	require.NoError(t, err)
 
 	ctx := context.Background()

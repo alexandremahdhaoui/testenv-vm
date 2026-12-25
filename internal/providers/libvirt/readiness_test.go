@@ -46,7 +46,7 @@ func generateTestKey(t *testing.T) string {
 
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "test_key")
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(pemBlock), 0600); err != nil {
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(pemBlock), 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 	return keyPath
@@ -153,7 +153,7 @@ func TestBuildSSHClientConfig_NonexistentKey(t *testing.T) {
 func TestBuildSSHClientConfig_InvalidKeyContent(t *testing.T) {
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "bad_key")
-	if err := os.WriteFile(keyPath, []byte("not a valid key"), 0600); err != nil {
+	if err := os.WriteFile(keyPath, []byte("not a valid key"), 0o600); err != nil {
 		t.Fatalf("failed to write bad key: %v", err)
 	}
 

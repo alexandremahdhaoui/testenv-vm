@@ -243,7 +243,6 @@ func TestDecodeBase64(t *testing.T) {
 		encoded := base64.StdEncoding.EncodeToString(original)
 
 		decoded, err := decodeBase64(encoded)
-
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -258,7 +257,6 @@ func TestDecodeBase64(t *testing.T) {
 		encodedWithWhitespace := "  " + encoded + "  \n"
 
 		decoded, err := decodeBase64(encodedWithWhitespace)
-
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -281,7 +279,6 @@ func TestDecodeBase64(t *testing.T) {
 		encoded := base64.StdEncoding.EncodeToString([]byte{})
 
 		decoded, err := decodeBase64(encoded)
-
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

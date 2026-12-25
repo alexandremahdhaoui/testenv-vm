@@ -27,8 +27,8 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
+	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client/provider"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
@@ -118,10 +118,10 @@ func createTestenv(t *testing.T, specMap map[string]any) *TestEnv {
 	stateDir := filepath.Join(tmpDir, "state")
 	artifactDir := filepath.Join(tmpDir, "artifacts")
 
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		t.Fatalf("failed to create state directory: %v", err)
 	}
-	if err := os.MkdirAll(artifactDir, 0755); err != nil {
+	if err := os.MkdirAll(artifactDir, 0o755); err != nil {
 		t.Fatalf("failed to create artifact directory: %v", err)
 	}
 
@@ -476,7 +476,7 @@ func ensureStubKeys(t *testing.T, artifact *v1.TestEnvArtifact) {
 
 		// Create directory if needed
 		dir := filepath.Dir(absPath)
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("failed to create key directory %s: %v", dir, err)
 		}
 
@@ -490,7 +490,7 @@ QyNTUxOQAAACBTEST1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890AAAAA
 EAAAAtAAAAEdBAAAAEdBAAAA3RFU1RLRVkAAAAAAAAA1RFU1RLRVkAAAAAAAAA1RFU1R
 LRVRFVVRFVURFU1RLRVkAAAA=
 -----END OPENSSH PRIVATE KEY-----`
-			if err := os.WriteFile(absPath, []byte(stubKey), 0600); err != nil {
+			if err := os.WriteFile(absPath, []byte(stubKey), 0o600); err != nil {
 				t.Fatalf("failed to write stub key to %s: %v", absPath, err)
 			}
 		}

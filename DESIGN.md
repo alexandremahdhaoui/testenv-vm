@@ -342,12 +342,10 @@ A provider must answer the deletion of a resource that does not exist with NOT_F
 | `testenv-vm`                   | Main orchestrator MCP server                          |
 | `testenv-vm-provider-libvirt`  | Libvirt provider MCP server                           |
 | `testenv-vm-provider-stub`    | In-memory stub provider for E2E testing               |
-| `generate-testenv-vm`          | Code generator for MCP server, validation, and docs   |
 
-The `generate-testenv-vm` binary reads `spec.openapi.yaml` and produces `zz_generated.*.go` files in `cmd/testenv-vm/`:
+The build target `gen-testenv-vm` reads `spec.openapi.yaml` and produces `zz_generated.*.go` files in `cmd/testenv-vm/`:
 - `zz_generated.main.go` -- MCP server bootstrap
-- `zz_generated.mcp.go` -- MCP tool registration and routing
-- `zz_generated.validate.go` -- Input validation
+- `zz_generated.mcp.go` -- MCP tool registration, routing and input validation
 - `zz_generated.docs.go` -- Tool documentation
 
 ### Package Catalog
@@ -519,18 +517,19 @@ State JSON Structure:
 
 ## Testing Strategy
 
-8 test stages defined in `forge.yaml`:
+9 test stages defined in `forge.yaml`:
 
 | Stage                | Type        | Description                                          |
 |----------------------|-------------|------------------------------------------------------|
 | `lint-tags`          | Lint        | Validates Go build tags                              |
-| `lint-licenses`      | Lint        | Validates license headers                            |
+| `lint-license`       | Lint        | Validates LICENSE and the license headers            |
 | `lint`               | Lint        | Go linter suite                                      |
 | `unit`               | Unit        | Pure logic: spec parsing, DAG construction, template rendering, validation, prefix generation |
 | `integration`        | Integration | Libvirt provider against real libvirt daemon (in `internal/providers/libvirt/`) |
 | `e2e`                | E2E         | Full create/delete cycle using stub provider (no libvirt required) |
 | `e2e_libvirt`        | E2E         | Full create cycle using libvirt provider with real VMs |
 | `e2e_libvirt_delete` | E2E         | Verifies libvirt resources were properly cleaned up   |
+| `e2e_boot`           | E2E         | Boots the Talos ISO and the OpenWrt image             |
 
 The stub provider enables E2E testing on any machine without libvirt dependencies. Integration and libvirt E2E tests require a running libvirt daemon, `qemu-img`, and ISO generation tools.
 
@@ -546,64 +545,23 @@ Simplicity. JSON files are human-readable, easy to debug, and sufficient for sin
 Deterministic derivation from testID. The same testID always produces the same prefix, enabling idempotent operations and predictable resource naming. UUIDs would produce different names on each run, complicating debugging and cleanup.
 
 **How does code generation work?**
-`generate-testenv-vm` reads `spec.openapi.yaml` in `cmd/testenv-vm/` and produces `zz_generated.*.go` files for MCP server bootstrap, tool routing, input validation, and documentation. Regenerate with `forge build generate-testenv-vm`. The generated code is committed to the repository.
+The build target `gen-testenv-vm` reads `spec.openapi.yaml` in `cmd/testenv-vm/` and produces `zz_generated.*.go` files for MCP server bootstrap, tool routing, input validation, and documentation. Regenerate with `forge build gen-testenv-vm`. The generated code is committed to the repository.
 
 **How does the well-known image registry work?**
 `pkg/image/registry.go` maps short references (e.g., `ubuntu:24.04`) to cloud image download URLs. The registry ships with Ubuntu 24.04, Ubuntu 22.04, and Debian 12. Users reference images in spec as `source: "ubuntu:24.04"`. The `CacheManager` resolves the reference, downloads the image, and caches it locally.
 
 ## Appendix
 
-### forge.yaml Example
+### Build and Test Stages in forge.yaml
 
-```yaml
-name: testenv-vm
-build:
-  - name: generate-testenv-vm
-    src: ./cmd/testenv-vm
-    engine: go://forge-dev
-
-  - name: testenv-vm
-    src: ./cmd/testenv-vm
-    dest: ./build/bin
-    engine: go://go-build
-    depends:
-      - generate-testenv-vm
-
-  - name: testenv-vm-provider-stub
-    src: ./cmd/providers/testenv-vm-provider-stub
-    dest: ./build/bin
-    engine: go://go-build
-
-  - name: testenv-vm-provider-libvirt
-    src: ./cmd/providers/testenv-vm-provider-libvirt
-    dest: ./build/bin
-    engine: go://go-build
-
-test:
-  - name: lint-tags
-    runner: go://go-lint-tags
-  - name: lint-licenses
-    runner: go://go-lint-licenses
-  - name: lint
-    runner: go://go-lint
-  - name: unit
-    runner: go://go-test
-  - name: integration
-    runner: go://go-test
-  - name: e2e
-    runner: go://go-test
-  - name: e2e_libvirt
-    runner: go://go-test
-  - name: e2e_libvirt_delete
-    runner: go://go-test
-```
+[forge.yaml](forge.yaml) of testenv-vm declares every build target and every test stage.
 
 ### Testenv Configuration in forge.yaml
 
 ```yaml
 testenv:
   - name: testenv-vm
-    engine: go://cmd/testenv-vm
+    engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/testenv-vm
     spec:
       providers:
         - name: libvirt

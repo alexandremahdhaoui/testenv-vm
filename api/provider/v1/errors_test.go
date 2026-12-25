@@ -23,10 +23,10 @@ import (
 
 func TestNewOperationError(t *testing.T) {
 	tests := []struct {
-		name            string
-		code            string
-		message         string
-		wantRetryable   bool
+		name          string
+		code          string
+		message       string
+		wantRetryable bool
 	}{
 		{
 			name:          "retryable timeout",

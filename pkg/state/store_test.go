@@ -216,13 +216,13 @@ func TestLoadInvalidJSONReturnsError(t *testing.T) {
 
 	// Create the state directory
 	stateDir := filepath.Join(tmpDir, "state")
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		t.Fatalf("Failed to create state directory: %v", err)
 	}
 
 	// Write invalid JSON
 	statePath := filepath.Join(stateDir, "testenv-invalid-json.json")
-	if err := os.WriteFile(statePath, []byte("{invalid json"), 0644); err != nil {
+	if err := os.WriteFile(statePath, []byte("{invalid json"), 0o644); err != nil {
 		t.Fatalf("Failed to write invalid JSON: %v", err)
 	}
 
@@ -316,7 +316,7 @@ func TestListEmptyDirectoryReturnsEmptySlice(t *testing.T) {
 
 	// Create the state directory but don't add any files
 	stateDir := filepath.Join(tmpDir, "state")
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		t.Fatalf("Failed to create state directory: %v", err)
 	}
 
@@ -501,7 +501,7 @@ func TestListIgnoresNonMatchingFiles(t *testing.T) {
 
 	// Create the state directory
 	stateDir := filepath.Join(tmpDir, "state")
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		t.Fatalf("Failed to create state directory: %v", err)
 	}
 
@@ -514,21 +514,21 @@ func TestListIgnoresNonMatchingFiles(t *testing.T) {
 	// Create non-matching files
 	nonMatchingFiles := []string{
 		"other-file.json",
-		"testenv-.json",      // Empty testID
-		"testenv-test.yaml",  // Wrong extension
+		"testenv-.json",       // Empty testID
+		"testenv-test.yaml",   // Wrong extension
 		"prefix-testenv.json", // Wrong prefix
 	}
 
 	for _, name := range nonMatchingFiles {
 		path := filepath.Join(stateDir, name)
-		if err := os.WriteFile(path, []byte("{}"), 0644); err != nil {
+		if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
 			t.Fatalf("Failed to create non-matching file %s: %v", name, err)
 		}
 	}
 
 	// Create a subdirectory (should be ignored)
 	subDir := filepath.Join(stateDir, "testenv-subdir.json")
-	if err := os.MkdirAll(subDir, 0755); err != nil {
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
 		t.Fatalf("Failed to create subdirectory: %v", err)
 	}
 

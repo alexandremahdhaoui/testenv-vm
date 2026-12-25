@@ -19,7 +19,7 @@ It manages 3 resource types (keys, networks, VMs), supports 3 network kinds (bri
 
 ```bash
 # Install forge
-go install github.com/alexandremahdhaoui/forge/cmd/forge@v0.46.0
+go install github.com/alexandremahdhaoui/forge/cmd/forge@v0.58.0
 ```
 
 ```yaml
@@ -124,9 +124,9 @@ See [Libvirt Provider](./docs/libvirt-provider.md) for provider-specific configu
 
 ## How do I build and test?
 
-4 build targets: `testenv-vm`, `testenv-vm-provider-stub`, `testenv-vm-provider-libvirt`, `generate-testenv-vm`.
+5 build targets: `gen-testenv-vm`, `format-code`, `testenv-vm`, `testenv-vm-provider-stub`, `testenv-vm-provider-libvirt`.
 
-8 test stages: 3 lint (`lint-tags`, `lint-licenses`, `lint`), 1 unit, 1 integration, 3 e2e (`e2e`, `e2e_libvirt`, `e2e_libvirt_delete`).
+9 test stages: 3 lint (`lint-tags`, `lint-license`, `lint`), 1 unit, 1 integration, 4 e2e (`e2e`, `e2e_libvirt`, `e2e_libvirt_delete`, `e2e_boot`).
 
 ```bash
 forge build                    # Build all artifacts

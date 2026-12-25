@@ -72,7 +72,7 @@ func (s *Store) Save(state *v1.EnvironmentState) error {
 
 	// Ensure the state directory exists
 	stateDir := s.stateDir()
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create state directory %q: %w", stateDir, err)
 	}
 
@@ -86,7 +86,7 @@ func (s *Store) Save(state *v1.EnvironmentState) error {
 	targetPath := s.statePath(state.ID)
 	tempPath := targetPath + ".tmp"
 
-	if err := os.WriteFile(tempPath, data, 0644); err != nil {
+	if err := os.WriteFile(tempPath, data, 0o644); err != nil {
 		return fmt.Errorf("failed to write temporary state file %q: %w", tempPath, err)
 	}
 

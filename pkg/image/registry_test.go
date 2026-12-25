@@ -23,12 +23,12 @@ import (
 
 func TestResolve_WellKnownImage(t *testing.T) {
 	tests := []struct {
-		name           string
-		source         string
-		wantFound      bool
-		wantReference  string
-		wantURLPrefix  string
-		wantSHA256     string
+		name          string
+		source        string
+		wantFound     bool
+		wantReference string
+		wantURLPrefix string
+		wantSHA256    string
 	}{
 		{
 			name:          "ubuntu 24.04 resolves correctly",

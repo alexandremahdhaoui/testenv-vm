@@ -222,7 +222,7 @@ func TestKeyCreate_ED25519(t *testing.T) {
 
 	// Verify private key has correct permissions (0600)
 	info, _ := os.Stat(keyState.PrivateKeyPath)
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("Private key should have 0600 permissions, got %o", info.Mode().Perm())
 	}
 }

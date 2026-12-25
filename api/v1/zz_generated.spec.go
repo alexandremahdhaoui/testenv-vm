@@ -994,7 +994,7 @@ func ProviderConfigFromMap(m map[string]interface{}) (*ProviderConfig, error) {
 		if mapVal, ok := v.(map[string]interface{}); ok {
 			s.Spec = make(map[string]interface{}, len(mapVal))
 			for key, val := range mapVal {
-				s.Spec[key] = val.(interface{})
+				s.Spec[key] = val
 			}
 		} else {
 			return nil, fmt.Errorf("field spec: expected map, got %T", v)
@@ -1346,7 +1346,7 @@ func KeyResourceFromMap(m map[string]interface{}) (*KeyResource, error) {
 		if mapVal, ok := v.(map[string]interface{}); ok {
 			s.ProviderSpec = make(map[string]interface{}, len(mapVal))
 			for key, val := range mapVal {
-				s.ProviderSpec[key] = val.(interface{})
+				s.ProviderSpec[key] = val
 			}
 		} else {
 			return nil, fmt.Errorf("field providerSpec: expected map, got %T", v)
@@ -1676,7 +1676,7 @@ func NetworkResourceFromMap(m map[string]interface{}) (*NetworkResource, error) 
 		if mapVal, ok := v.(map[string]interface{}); ok {
 			s.ProviderSpec = make(map[string]interface{}, len(mapVal))
 			for key, val := range mapVal {
-				s.ProviderSpec[key] = val.(interface{})
+				s.ProviderSpec[key] = val
 			}
 		} else {
 			return nil, fmt.Errorf("field providerSpec: expected map, got %T", v)
@@ -2030,7 +2030,7 @@ func VMResourceFromMap(m map[string]interface{}) (*VMResource, error) {
 		if mapVal, ok := v.(map[string]interface{}); ok {
 			s.ProviderSpec = make(map[string]interface{}, len(mapVal))
 			for key, val := range mapVal {
-				s.ProviderSpec[key] = val.(interface{})
+				s.ProviderSpec[key] = val
 			}
 		} else {
 			return nil, fmt.Errorf("field providerSpec: expected map, got %T", v)

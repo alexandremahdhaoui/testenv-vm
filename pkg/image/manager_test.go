@@ -543,11 +543,11 @@ func TestGetImagePath_NotReadyImage(t *testing.T) {
 		Version: MetadataVersion,
 		Images: map[string]*ImageState{
 			"failedkey": {
-				Name:         "failed-image",
-				Source:       "https://example.com/failed.qcow2",
-				ResolvedURL:  "https://example.com/failed.qcow2",
-				LocalPath:    "/path/to/failed.qcow2",
-				Status:       StatusFailed, // Not ready
+				Name:        "failed-image",
+				Source:      "https://example.com/failed.qcow2",
+				ResolvedURL: "https://example.com/failed.qcow2",
+				LocalPath:   "/path/to/failed.qcow2",
+				Status:      StatusFailed, // Not ready
 			},
 		},
 		UpdatedAt: time.Now(),

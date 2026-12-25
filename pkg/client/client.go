@@ -154,12 +154,12 @@ func (c *Client) CopyFrom(ctx context.Context, remotePath, localPath string) err
 
 	// Create local parent directory if needed
 	localDir := filepath.Dir(localPath)
-	if err := os.MkdirAll(localDir, 0755); err != nil {
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
 		return fmt.Errorf("client: failed to create local directory %s: %w", localDir, err)
 	}
 
 	// Write to local file
-	if err := os.WriteFile(localPath, content, 0644); err != nil {
+	if err := os.WriteFile(localPath, content, 0o644); err != nil {
 		return fmt.Errorf("client: failed to write local file %s: %w", localPath, err)
 	}
 

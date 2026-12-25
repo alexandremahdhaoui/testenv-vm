@@ -86,7 +86,7 @@ func TestGetVMInfoExtractsIP(t *testing.T) {
 
 	keyPath := filepath.Join(tmpDir, "test-key")
 	keyContent := []byte("test-private-key-content")
-	if err := os.WriteFile(keyPath, keyContent, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyContent, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 
@@ -130,7 +130,7 @@ func TestGetVMInfoReadsKeyFromFiles(t *testing.T) {
 
 	keyPath := filepath.Join(tmpDir, "test-key")
 	keyContent := []byte("-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----")
-	if err := os.WriteFile(keyPath, keyContent, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyContent, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 
@@ -205,7 +205,7 @@ func TestGetVMInfoFallbackToFirstKey(t *testing.T) {
 
 	keyPath := filepath.Join(tmpDir, "default-key")
 	keyContent := []byte("default-key-content")
-	if err := os.WriteFile(keyPath, keyContent, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyContent, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 

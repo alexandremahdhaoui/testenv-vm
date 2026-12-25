@@ -230,17 +230,17 @@ func generateCloudInitISO(config *CloudInitConfig, outputPath, isoTool string) e
 	}()
 
 	metaDataPath := filepath.Join(tmpDir, "meta-data")
-	if err := os.WriteFile(metaDataPath, []byte(generateMetaData(config)), 0644); err != nil {
+	if err := os.WriteFile(metaDataPath, []byte(generateMetaData(config)), 0o644); err != nil {
 		return fmt.Errorf("failed to write meta-data: %w", err)
 	}
 
 	userDataPath := filepath.Join(tmpDir, "user-data")
-	if err := os.WriteFile(userDataPath, []byte(generateUserData(config)), 0644); err != nil {
+	if err := os.WriteFile(userDataPath, []byte(generateUserData(config)), 0o644); err != nil {
 		return fmt.Errorf("failed to write user-data: %w", err)
 	}
 
 	networkConfigPath := filepath.Join(tmpDir, "network-config")
-	if err := os.WriteFile(networkConfigPath, []byte(generateNetworkConfig(config.NetworkConfig)), 0644); err != nil {
+	if err := os.WriteFile(networkConfigPath, []byte(generateNetworkConfig(config.NetworkConfig)), 0o644); err != nil {
 		return fmt.Errorf("failed to write network-config: %w", err)
 	}
 

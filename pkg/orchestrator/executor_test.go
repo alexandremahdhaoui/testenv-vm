@@ -889,8 +889,8 @@ func TestExecutor_convertVMSpec(t *testing.T) {
 			Packages: []string{"nginx", "curl"},
 			Users: []v1.UserSpec{
 				{
-					Name: "admin",
-					Sudo: "ALL=(ALL) NOPASSWD:ALL",
+					Name:              "admin",
+					Sudo:              "ALL=(ALL) NOPASSWD:ALL",
 					SshAuthorizedKeys: []string{"ssh-ed25519 AAAA..."},
 				},
 			},
@@ -1124,4 +1124,3 @@ func TestExecutor_updateTemplateContext_UnknownKind(t *testing.T) {
 		t.Error("unexpected vm data added")
 	}
 }
-

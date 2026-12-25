@@ -127,7 +127,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 		return nil, fmt.Errorf("planning the resources: %w", err)
 	}
 
-	if err := os.MkdirAll(artifactDir, 0755); err != nil {
+	if err := os.MkdirAll(artifactDir, 0o755); err != nil {
 		return nil, fmt.Errorf("failed to create artifact directory %q: %w", artifactDir, err)
 	}
 	log.Printf("Created artifact directory: %s", artifactDir)

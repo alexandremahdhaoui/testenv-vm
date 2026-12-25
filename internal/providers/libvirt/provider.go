@@ -153,10 +153,10 @@ func createStateDirs(stateDir string) error {
 		filepath.Join(stateDir, "cloudinit"),
 	}
 	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("failed to create directory %s: %w", dir, err)
 		}
-		if err := os.Chmod(dir, 0755); err != nil {
+		if err := os.Chmod(dir, 0o755); err != nil {
 			return fmt.Errorf("failed to chmod directory %s: %w", dir, err)
 		}
 	}

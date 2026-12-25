@@ -550,5 +550,5 @@ func TestConvertVMSpec_HandlesNilCloudInit(t *testing.T) {
 // --- Helper Functions ---
 
 func writeTestFile(path, content string) error {
-	return os.WriteFile(path, []byte(content), 0600)
+	return os.WriteFile(path, []byte(content), 0o600)
 }

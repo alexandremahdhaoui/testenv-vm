@@ -71,9 +71,9 @@ func TestVMCreateRequest_JSONRoundtrip(t *testing.T) {
 								SSHAuthorizedKeys: []string{"ssh-ed25519 AAAA..."},
 							},
 						},
-						Packages:    []string{"vim", "curl", "htop"},
-						WriteFiles:  []WriteFileSpec{{Path: "/etc/motd", Content: "Welcome!", Permissions: "0644"}},
-						Runcmd: []string{"apt-get update"},
+						Packages:   []string{"vim", "curl", "htop"},
+						WriteFiles: []WriteFileSpec{{Path: "/etc/motd", Content: "Welcome!", Permissions: "0644"}},
+						Runcmd:     []string{"apt-get update"},
 					},
 					Boot: BootSpec{
 						Order:      []string{"hd", "network"},

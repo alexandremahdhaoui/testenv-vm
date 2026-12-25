@@ -130,7 +130,7 @@ func TestLibvirtProvider_GetVMInfo_ParsesDomifaddrOutput(t *testing.T) {
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "test_key")
 	keyData := []byte("test-private-key-content")
-	if err := os.WriteFile(keyPath, keyData, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyData, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestLibvirtProvider_GetVMInfo_FallbackToNetDHCPLeases(t *testing.T) {
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "test_key")
 	keyData := []byte("test-private-key-content")
-	if err := os.WriteFile(keyPath, keyData, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyData, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 
@@ -213,7 +213,7 @@ func TestLibvirtProvider_GetVMInfo_ErrorOnUnknownVM(t *testing.T) {
 	// Create temporary key file
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "test_key")
-	if err := os.WriteFile(keyPath, []byte("key"), 0600); err != nil {
+	if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 
@@ -398,7 +398,7 @@ func TestLibvirtProvider_GetVMInfo_CustomUserAndPort(t *testing.T) {
 	tmpDir := t.TempDir()
 	keyPath := filepath.Join(tmpDir, "test_key")
 	keyData := []byte("test-private-key-content")
-	if err := os.WriteFile(keyPath, keyData, 0600); err != nil {
+	if err := os.WriteFile(keyPath, keyData, 0o600); err != nil {
 		t.Fatalf("failed to write key file: %v", err)
 	}
 

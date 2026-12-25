@@ -683,11 +683,11 @@ func TestExtractAllMACsFromDomainXML(t *testing.T) {
 
 func TestGenerateDomainXML_MultipleNICs(t *testing.T) {
 	tests := []struct {
-		name           string
-		networks       []NetworkInterface
-		wantCount      int
-		wantNetworks   []string
-		wantPXECount   int // number of NICs with rom bar='on'
+		name         string
+		networks     []NetworkInterface
+		wantCount    int
+		wantNetworks []string
+		wantPXECount int // number of NICs with rom bar='on'
 	}{
 		{
 			name:         "Single NIC",

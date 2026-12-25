@@ -21,13 +21,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/alexandremahdhaoui/forge/pkg/engineframework"
 	"github.com/alexandremahdhaoui/forge/pkg/mcpserver"
 	"github.com/alexandremahdhaoui/forge/pkg/mcptypes"
-	"github.com/alexandremahdhaoui/forge/pkg/mcputil"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // CreateFunc is the signature for the create operation with typed Spec.
@@ -36,7 +35,8 @@ type CreateFunc func(ctx context.Context, input engineframework.CreateInput, s *
 
 // DeleteFunc is the signature for the delete operation with typed Spec.
 // This is the function that engine authors implement.
-// Note: Spec may be nil for delete operations if metadata is sufficient.
+// The input holds what the create of the engine received, also after a failed create.
+// Spec is nil when the recorded environment holds no spec.
 type DeleteFunc func(ctx context.Context, input engineframework.DeleteInput, s *v1.Spec) error
 
 // SetupMCPServer creates and configures the MCP server with all required tools.
@@ -55,78 +55,611 @@ func SetupMCPServer(name string, version string, createFn CreateFunc, deleteFn D
 		return nil, fmt.Errorf("failed to register testenv subengine tools: %w", err)
 	}
 
-	// Register config-validate tool
-	mcpserver.RegisterTool(server, &mcp.Tool{
-		Name:        "config-validate",
-		Description: fmt.Sprintf("Validate %s engine-specific spec configuration from forge.yaml testenv[].spec entries.", name),
-	}, handleConfigValidate)
+	engineframework.RegisterDescriptionTools(server, engineframework.Description{
+		Name:     name,
+		Kind:     "mcp-server",
+		Document: openAPIDocument,
+	})
 
 	return server, nil
 }
 
-// wrapCreateFunc wraps a typed CreateFunc into an engineframework.CreateFunc.
-// It handles parsing and validation of the Spec from the input.
 func wrapCreateFunc(fn CreateFunc) engineframework.CreateFunc {
 	return func(ctx context.Context, input engineframework.CreateInput) (*engineframework.TestEnvArtifact, error) {
-		// Parse Spec from input
-		// CreateInput.Spec is map[string]any (same as map[string]interface{})
+		if err := engineframework.RefuseSpec(openAPIDocument, input.Spec); err != nil {
+			return nil, fmt.Errorf("validation failed: %w", err)
+		}
+
 		spec, err := v1.FromMap(input.Spec)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse spec: %w", err)
 		}
 
-		// Validate Spec
-		output := Validate(spec)
-		if !output.Valid {
-			if len(output.Errors) > 0 {
-				return nil, fmt.Errorf("validation failed: %s", output.Errors[0].Message)
-			}
-			return nil, fmt.Errorf("validation failed")
-		}
-
-		// Call the typed create function
 		return fn(ctx, input, spec)
 	}
 }
 
-// wrapDeleteFunc wraps a typed DeleteFunc into an engineframework.DeleteFunc.
-// It handles parsing the Spec from metadata if available.
-// Note: For delete operations, the Spec may be nil if the engine only needs
-// metadata to perform cleanup.
+const openAPIDocument = `# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+openapi: 3.0.3
+info:
+  title: testenv-vm Spec API
+  version: 0.1.0
+  description: OpenAPI schema for testenv-vm test environment specification.
+
+paths: {}
+
+components:
+  schemas:
+    Spec:
+      type: object
+      description: Top-level specification for a test environment.
+      properties:
+        stateDir:
+          type: string
+          description: Directory for persisting environment state.
+        artifactDir:
+          type: string
+          description: Directory for storing artifacts (keys, logs, etc.).
+        cleanupOnFailure:
+          type: boolean
+          description: Whether to clean up resources on failure. Defaults to true.
+        imageCacheDir:
+          type: string
+          description: Directory for caching downloaded VM base images.
+        defaultBaseImage:
+          type: string
+          description: Path of a disk image on this machine. A VM uses it only when its disk.baseImage names it as {{ .DefaultBaseImage }}.
+        images:
+          type: array
+          description: VM base images to download and cache.
+          items:
+            $ref: '#/components/schemas/ImageResource'
+        providers:
+          type: array
+          description: Available providers for resource provisioning.
+          items:
+            $ref: '#/components/schemas/ProviderConfig'
+        defaultProvider:
+          type: string
+          description: Name of the default provider to use when not specified.
+        keys:
+          type: array
+          description: SSH key pair resources to create.
+          items:
+            $ref: '#/components/schemas/KeyResource'
+        networks:
+          type: array
+          description: Network infrastructure resources to create.
+          items:
+            $ref: '#/components/schemas/NetworkResource'
+        vms:
+          type: array
+          description: Virtual machine resources to create.
+          items:
+            $ref: '#/components/schemas/VMResource'
+      required:
+        - providers
+
+    ProviderConfig:
+      type: object
+      description: Provider configuration. Providers are MCP servers that implement resource provisioning.
+      properties:
+        name:
+          type: string
+          description: Unique identifier for this provider.
+        engine:
+          type: string
+          description: Path to the provider binary or Go package.
+        default:
+          type: boolean
+          description: Marks this provider as the default for resources without explicit provider.
+        spec:
+          type: object
+          additionalProperties: true
+          description: Provider-specific configuration passed during initialization.
+      required:
+        - name
+        - engine
+
+    ImageResource:
+      type: object
+      description: VM base image resource.
+      properties:
+        name:
+          type: string
+          description: Unique identifier for this image.
+        spec:
+          $ref: '#/components/schemas/ImageSpec'
+      required:
+        - name
+        - spec
+
+    ImageSpec:
+      type: object
+      description: Image-specific configuration.
+      properties:
+        source:
+          type: string
+          description: Image source - either a well-known reference or an HTTPS URL.
+        sha256:
+          type: string
+          description: Expected SHA256 checksum of the image file.
+        alias:
+          type: string
+          description: Optional alternative name for template references.
+        customize:
+          $ref: '#/components/schemas/ImageCustomizeSpec'
+      required:
+        - source
+
+    ImageCustomizeSpec:
+      type: object
+      nullable: true
+      description: Offline image customization via virt-customize. When set, CacheManager builds a pre-customized qcow2 overlay.
+      properties:
+        packages:
+          type: array
+          description: APT packages to pre-install via virt-customize --install.
+          items:
+            type: string
+        runcmd:
+          type: array
+          description: Shell commands to execute offline via virt-customize --run-command.
+          items:
+            type: string
+
+    KeyResource:
+      type: object
+      description: SSH key resource.
+      properties:
+        name:
+          type: string
+          description: Unique identifier for this key.
+        provider:
+          type: string
+          description: Name of the provider to use. If empty, uses default provider.
+        spec:
+          $ref: '#/components/schemas/KeySpec'
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Provider-specific configuration.
+      required:
+        - name
+        - spec
+
+    KeySpec:
+      type: object
+      description: Key-specific configuration.
+      properties:
+        type:
+          type: string
+          description: 'Key type: rsa, ed25519, ecdsa.'
+        bits:
+          type: integer
+          description: Key size in bits.
+        comment:
+          type: string
+          description: Optional comment for the public key.
+        outputDir:
+          type: string
+          description: Directory to write key files to.
+      required:
+        - type
+
+    NetworkResource:
+      type: object
+      description: Network resource.
+      properties:
+        name:
+          type: string
+          description: Unique identifier for this network.
+        kind:
+          type: string
+          description: 'Network type: bridge, libvirt, dnsmasq, vpc, subnet, security-group.'
+        provider:
+          type: string
+          description: Name of the provider to use. If empty, uses default provider.
+        spec:
+          $ref: '#/components/schemas/NetworkSpec'
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Provider-specific configuration.
+      required:
+        - name
+        - kind
+        - spec
+
+    NetworkSpec:
+      type: object
+      description: Network-specific configuration.
+      properties:
+        cidr:
+          type: string
+          description: Network CIDR (e.g., 192.168.100.1/24).
+        gateway:
+          type: string
+          description: Gateway IP address.
+        attachTo:
+          type: string
+          description: References another network resource (for layered networks).
+        mtu:
+          type: integer
+          description: Maximum transmission unit size.
+        dhcp:
+          $ref: '#/components/schemas/DHCPSpec'
+        dns:
+          $ref: '#/components/schemas/DNSSpec'
+        tftp:
+          $ref: '#/components/schemas/TFTPSpec'
+
+    DHCPSpec:
+      type: object
+      nullable: true
+      description: DHCP server configuration.
+      properties:
+        enabled:
+          type: boolean
+          description: Enables DHCP.
+        rangeStart:
+          type: string
+          description: First IP in DHCP range. Required when enabled is true.
+        rangeEnd:
+          type: string
+          description: Last IP in DHCP range. Required when enabled is true.
+        leaseTime:
+          type: string
+          description: 'Lease time duration (e.g., 12h).'
+        router:
+          type: string
+          description: Custom gateway/router IP to advertise via DHCP. Defaults to network gateway.
+        dnsServers:
+          type: array
+          description: DNS servers to advertise via DHCP.
+          items:
+            type: string
+
+    DNSSpec:
+      type: object
+      nullable: true
+      description: DNS forwarding configuration.
+      properties:
+        enabled:
+          type: boolean
+          description: Enables DNS forwarding.
+        servers:
+          type: array
+          description: DNS servers to forward to.
+          items:
+            type: string
+
+    TFTPSpec:
+      type: object
+      nullable: true
+      description: TFTP server configuration for PXE boot.
+      properties:
+        enabled:
+          type: boolean
+          description: Enables TFTP server.
+        root:
+          type: string
+          description: Directory for TFTP files. Required when enabled is true.
+        bootFile:
+          type: string
+          description: Default boot file (e.g., undionly.kpxe). Required when enabled is true.
+
+    VMResource:
+      type: object
+      description: VM resource.
+      properties:
+        name:
+          type: string
+          description: Unique identifier for this VM.
+        provider:
+          type: string
+          description: Name of the provider to use. If empty, uses default provider.
+        dependsOn:
+          type: array
+          description: Names of the VMs that must be ready before this VM starts. Networks, keys and images that the VM names are already needs. The position in the list is not a need.
+          items:
+            type: string
+        spec:
+          $ref: '#/components/schemas/VMSpec'
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Provider-specific configuration.
+      required:
+        - name
+        - spec
+
+    VMSpec:
+      type: object
+      description: VM-specific configuration.
+      properties:
+        memory:
+          type: integer
+          description: Memory in MB.
+        vcpus:
+          type: integer
+          description: Number of virtual CPUs.
+        disk:
+          $ref: '#/components/schemas/DiskSpec'
+        network:
+          type: string
+          description: Name of the network resource to attach. Deprecated in favor of networks.
+        networks:
+          type: array
+          items:
+            type: string
+          description: List of network resource names to attach. Takes precedence over network.
+        cloudInit:
+          $ref: '#/components/schemas/CloudInitSpec'
+        cdrom:
+          type: string
+          description: Path to an ISO attached as a cdrom device. A template such as {{ .Images.name.Path }} resolves it through the image cache.
+        boot:
+          $ref: '#/components/schemas/BootSpec'
+        readiness:
+          $ref: '#/components/schemas/ReadinessSpec'
+      required:
+        - memory
+        - vcpus
+        - disk
+        - boot
+
+    DiskSpec:
+      type: object
+      description: VM disk configuration.
+      properties:
+        baseImage:
+          type: string
+          description: Path/URL to base image (QCOW2, AMI, etc.).
+        size:
+          type: string
+          description: 'Disk size (e.g., 20G).'
+        bus:
+          type: string
+          description: 'Disk bus: virtio, sata, scsi or ide. Empty means virtio.'
+        wwn:
+          type: string
+          description: 'World wide name of the disk, 16 hex digits. Needs bus ide or scsi.'
+      required:
+        - size
+
+    CloudInitSpec:
+      type: object
+      description: Cloud-init configuration.
+      properties:
+        hostname:
+          type: string
+          description: Hostname for the VM.
+        users:
+          type: array
+          description: Users to create.
+          items:
+            $ref: '#/components/schemas/UserSpec'
+        packages:
+          type: array
+          description: Packages to install.
+          items:
+            type: string
+        writeFiles:
+          type: array
+          description: Files to write.
+          items:
+            $ref: '#/components/schemas/WriteFileSpec'
+        runcmd:
+          type: array
+          description: Commands to run.
+          items:
+            type: string
+        networkConfig:
+          $ref: '#/components/schemas/CloudInitNetworkConfig'
+
+    CloudInitNetworkConfig:
+      type: object
+      description: Cloud-init network settings using netplan version 2 format.
+      properties:
+        ethernets:
+          type: array
+          description: Ethernet interface configurations.
+          items:
+            $ref: '#/components/schemas/CloudInitEthernetConfig'
+
+    CloudInitEthernetConfig:
+      type: object
+      description: Single ethernet interface configuration.
+      properties:
+        name:
+          type: string
+          description: Interface name pattern (e.g., ens2, en*, eth*).
+        dhcp4:
+          type: boolean
+          description: Enables DHCP for IPv4. Defaults to false if addresses is set.
+        addresses:
+          type: array
+          description: Static IP addresses in CIDR notation.
+          items:
+            type: string
+        gateway4:
+          type: string
+          description: IPv4 gateway address.
+        nameservers:
+          $ref: '#/components/schemas/CloudInitNameservers'
+      required:
+        - name
+
+    CloudInitNameservers:
+      type: object
+      description: DNS server configuration.
+      properties:
+        addresses:
+          type: array
+          description: DNS server IP addresses.
+          items:
+            type: string
+
+    WriteFileSpec:
+      type: object
+      description: File to write via cloud-init.
+      properties:
+        path:
+          type: string
+          description: File path.
+        content:
+          type: string
+          description: File content.
+        permissions:
+          type: string
+          description: 'File permissions (e.g., 0644).'
+      required:
+        - path
+        - content
+
+    UserSpec:
+      type: object
+      description: User to create via cloud-init.
+      properties:
+        name:
+          type: string
+          description: Username.
+        sudo:
+          type: string
+          description: 'Sudo rules (e.g., ALL=(ALL) NOPASSWD:ALL).'
+        sshAuthorizedKeys:
+          type: array
+          description: Public keys to add to authorized_keys.
+          items:
+            type: string
+      required:
+        - name
+
+    BootSpec:
+      type: object
+      description: Boot options configuration.
+      properties:
+        order:
+          type: array
+          description: 'Boot device order: network, hd, cdrom.'
+          items:
+            type: string
+        firmware:
+          type: string
+          description: 'Firmware type: bios or uefi.'
+      required:
+        - order
+
+    ReadinessSpec:
+      type: object
+      description: Readiness checks configuration.
+      properties:
+        ssh:
+          $ref: '#/components/schemas/SSHReadinessSpec'
+        tcp:
+          $ref: '#/components/schemas/TCPReadinessSpec'
+        cloudInit:
+          $ref: '#/components/schemas/CloudInitReadinessSpec'
+
+    SSHReadinessSpec:
+      type: object
+      description: SSH readiness check configuration.
+      properties:
+        enabled:
+          type: boolean
+          description: Enables SSH readiness check.
+        timeout:
+          type: string
+          description: 'Timeout for SSH to become available (e.g., 5m).'
+          default: "3m"
+        user:
+          type: string
+          description: User for SSH connection.
+        privateKey:
+          type: string
+          description: Private key path (can use template).
+      required:
+        - enabled
+
+    TCPReadinessSpec:
+      type: object
+      description: TCP port readiness check configuration.
+      properties:
+        port:
+          type: integer
+          description: Port to check for TCP connectivity.
+        address:
+          type: string
+          description: Address to dial when the guest holds a static address the host cannot learn from a DHCP lease. The provider reports it as the VM address.
+        timeout:
+          type: string
+          description: 'Timeout for port to become available (e.g., 5m).'
+          default: "3m"
+      required:
+        - port
+
+    CloudInitReadinessSpec:
+      type: object
+      description: Cloud-init completion readiness check.
+      properties:
+        enabled:
+          type: boolean
+          description: Enables cloud-init completion check.
+        timeout:
+          type: string
+          description: 'Timeout for cloud-init to complete (e.g., 10m).'
+          default: "10m"
+      required:
+        - enabled
+
+    ResourceRef:
+      type: object
+      description: Uniquely identifies a resource.
+      properties:
+        kind:
+          type: string
+          description: 'Resource type: vm, network, key.'
+        name:
+          type: string
+          description: User-defined identifier.
+        provider:
+          type: string
+          description: Provider that manages this resource.
+      required:
+        - kind
+        - name
+`
+
+func ValidateMap(spec map[string]interface{}) *mcptypes.ConfigValidateOutput {
+	return engineframework.ValidateSpec(openAPIDocument, spec)
+}
+
 func wrapDeleteFunc(fn DeleteFunc) engineframework.DeleteFunc {
 	return func(ctx context.Context, input engineframework.DeleteInput) error {
-		// For delete operations, Spec is not typically available in DeleteInput.
-		// The engine should use Metadata to get any information it needs.
-		// We pass nil Spec to the typed function.
-		// If an engine needs Spec during delete, it should store relevant data
-		// in Metadata during create.
-		var spec *v1.Spec
+		if len(input.Spec) == 0 {
+			return fn(ctx, input, nil)
+		}
 
-		// Call the typed delete function with nil spec
+		spec, err := v1.FromMap(input.Spec)
+		if err != nil {
+			log.Printf("deleting %s without its spec, because the recorded spec does not fit this version: %v", input.TestID, err)
+			return fn(ctx, input, nil)
+		}
+
 		return fn(ctx, input, spec)
 	}
-}
-
-// handleConfigValidate handles the config-validate MCP tool.
-func handleConfigValidate(
-	_ context.Context,
-	_ *mcp.CallToolRequest,
-	input mcptypes.ConfigValidateInput,
-) (*mcp.CallToolResult, any, error) {
-	output := ValidateMap(input.Spec)
-	output.Kind = "mcp-server"
-
-	if output.Valid {
-		result, artifact := mcputil.SuccessResultWithArtifact(
-			"Configuration is valid",
-			output,
-		)
-		return result, artifact, nil
-	}
-
-	result, artifact := mcputil.SuccessResultWithArtifact(
-		fmt.Sprintf("Configuration validation failed with %d error(s)", len(output.Errors)),
-		output,
-	)
-	return result, artifact, nil
 }

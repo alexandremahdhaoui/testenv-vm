@@ -49,7 +49,7 @@ func TestRenderString(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "valid template renders correctly - key reference",
+			name:  "valid template renders correctly - key reference",
 			input: "{{ .Keys.mykey.PublicKey }}",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()
@@ -65,7 +65,7 @@ func TestRenderString(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "valid template renders correctly - network reference",
+			name:  "valid template renders correctly - network reference",
 			input: "{{ .Networks.mynet.IP }}",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()
@@ -82,7 +82,7 @@ func TestRenderString(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "valid template renders correctly - VM reference",
+			name:  "valid template renders correctly - VM reference",
 			input: "{{ .VMs.myvm.SSHCommand }}",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()
@@ -98,7 +98,7 @@ func TestRenderString(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "valid template renders correctly - env reference",
+			name:  "valid template renders correctly - env reference",
 			input: "{{ .Env.HOME }}",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()
@@ -109,7 +109,7 @@ func TestRenderString(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "template with embedded text renders correctly",
+			name:  "template with embedded text renders correctly",
 			input: "The key path is {{ .Keys.mykey.PrivateKeyPath }} for SSH",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()
@@ -136,7 +136,7 @@ func TestRenderString(t *testing.T) {
 			errSubstr: "failed to execute template",
 		},
 		{
-			name: "multiple templates in one string",
+			name:  "multiple templates in one string",
 			input: "{{ .Keys.key1.PublicKey }} and {{ .Networks.net1.IP }}",
 			ctx: func() *TemplateContext {
 				ctx := NewTemplateContext()

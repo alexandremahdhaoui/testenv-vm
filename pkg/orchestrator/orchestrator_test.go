@@ -204,7 +204,7 @@ func TestOrchestrator_Delete_ExistingState(t *testing.T) {
 	// Manually create a state file to simulate an existing environment
 	// (bypassing Create which requires a working provider)
 	stateSubDir := filepath.Join(config.StateDir, "state")
-	if err := os.MkdirAll(stateSubDir, 0755); err != nil {
+	if err := os.MkdirAll(stateSubDir, 0o755); err != nil {
 		t.Fatalf("failed to create state dir: %v", err)
 	}
 
@@ -220,7 +220,7 @@ func TestOrchestrator_Delete_ExistingState(t *testing.T) {
 			"vms": {}
 		}
 	}`
-	if err := os.WriteFile(statePath, []byte(stateContent), 0644); err != nil {
+	if err := os.WriteFile(statePath, []byte(stateContent), 0o644); err != nil {
 		t.Fatalf("failed to write state file: %v", err)
 	}
 
@@ -253,20 +253,20 @@ func TestOrchestrator_Delete_RemovesArtifactDir(t *testing.T) {
 	// Manually create state and artifact directory
 	// (bypassing Create which requires a working provider)
 	stateSubDir := filepath.Join(config.StateDir, "state")
-	if err := os.MkdirAll(stateSubDir, 0755); err != nil {
+	if err := os.MkdirAll(stateSubDir, 0o755); err != nil {
 		t.Fatalf("failed to create state dir: %v", err)
 	}
 
 	// Create artifact directory
 	tmpDir := t.TempDir()
 	artifactDir := filepath.Join(tmpDir, "test-artifact-cleanup")
-	if err := os.MkdirAll(artifactDir, 0755); err != nil {
+	if err := os.MkdirAll(artifactDir, 0o755); err != nil {
 		t.Fatalf("failed to create artifact dir: %v", err)
 	}
 
 	// Create a test file in artifact directory
 	testFile := filepath.Join(artifactDir, "test.txt")
-	if err := os.WriteFile(testFile, []byte("test"), 0644); err != nil {
+	if err := os.WriteFile(testFile, []byte("test"), 0o644); err != nil {
 		t.Fatalf("failed to create test file: %v", err)
 	}
 
@@ -283,7 +283,7 @@ func TestOrchestrator_Delete_RemovesArtifactDir(t *testing.T) {
 			"vms": {}
 		}
 	}`
-	if err := os.WriteFile(statePath, []byte(stateContent), 0644); err != nil {
+	if err := os.WriteFile(statePath, []byte(stateContent), 0o644); err != nil {
 		t.Fatalf("failed to write state file: %v", err)
 	}
 
@@ -621,10 +621,10 @@ func TestOrchestrator_CleanupOnFailure_Disabled(t *testing.T) {
 func TestOrchestrator_Config(t *testing.T) {
 	// Each test case provides a function to create a config with a unique temp dir
 	tests := []struct {
-		name             string
-		makeConfig       func(tmpDir string) Config
-		wantStateDir     string // expected state dir relative to tmpDir, "" means use value from tmpDir
-		wantCleanup      bool
+		name         string
+		makeConfig   func(tmpDir string) Config
+		wantStateDir string // expected state dir relative to tmpDir, "" means use value from tmpDir
+		wantCleanup  bool
 	}{
 		{
 			name: "empty state and cleanup disabled",

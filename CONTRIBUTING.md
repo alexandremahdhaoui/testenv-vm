@@ -8,10 +8,10 @@
 git clone https://github.com/alexandremahdhaoui/testenv-vm.git
 cd testenv-vm
 direnv allow                  # Load environment variables
-forge build                   # Build all 4 targets
+forge build                   # Build all 5 targets
 forge test run unit           # Run unit tests (no external deps)
 forge test run e2e            # Run e2e tests with stub provider (no external deps)
-forge test-all                # Full suite -- 8 stages, stops on first failure
+forge test-all                # Full suite -- 9 stages, stops on first failure
 ```
 
 Prerequisites: Go 1.25+, [forge](https://github.com/alexandremahdhaoui/forge).
@@ -54,24 +54,25 @@ Every commit requires `Signed-off-by`. Use `git commit -s` to add it automatical
 ## How do I submit a pull request?
 
 1. Create a feature branch from `main`.
-2. Run `forge test-all` and confirm all 8 stages pass.
+2. Run `forge test-all` and confirm all 9 stages pass.
 3. Open a PR with a title and description explaining what changed and why.
 4. Address review feedback promptly.
 
 ## How do I run tests?
 
-8 test stages run sequentially during `forge test-all`, stopping on first failure.
+9 test stages run sequentially during `forge test-all`, stopping on first failure.
 
 | Stage                | Build tag             | Requirements                     |
 |----------------------|-----------------------|----------------------------------|
 | `lint-tags`          | --                    | None                             |
-| `lint-licenses`      | --                    | None                             |
+| `lint-license`       | --                    | None                             |
 | `lint`               | --                    | None                             |
 | `unit`               | `unit`                | None                             |
 | `integration`        | `integration`         | libvirt, qemu-img, genisoimage   |
 | `e2e`                | `e2e`                 | None (uses stub provider)        |
 | `e2e_libvirt`        | `e2e_libvirt`         | libvirt, QEMU/KVM, full stack    |
 | `e2e_libvirt_delete` | `e2e_libvirt_delete`  | Same as `e2e_libvirt`            |
+| `e2e_boot`           | `e2e_boot`            | Same as `e2e_libvirt`            |
 
 ```bash
 forge test run lint           # Run a single stage
@@ -79,7 +80,7 @@ forge test run unit           # Fast iteration -- no external deps
 forge test-all                # Full suite -- run before submitting PRs
 ```
 
-Contributors without libvirt can run `lint-tags`, `lint-licenses`, `lint`, `unit`, and `e2e` locally. CI runs the full suite.
+Contributors without libvirt can run `lint-tags`, `lint-license`, `lint`, `unit`, and `e2e` locally. CI runs the full suite.
 
 ## How is the project structured?
 
@@ -149,11 +150,11 @@ testenv-vm exposes 3 engine-level MCP tools and 13 MCP tools per provider.
 
 ## How do I create a new engine?
 
-testenv-vm uses `go://forge-dev` for code generation. The workflow:
+testenv-vm uses `forge://forge-dev` for code generation. The workflow:
 
 1. Define an OpenAPI spec (`cmd/testenv-vm/spec.openapi.yaml`).
 2. Configure generation in `cmd/testenv-vm/forge-dev.yaml`.
-3. Run `forge build generate-testenv-vm` to produce `zz_generated.*.go` files.
+3. Run `forge build gen-testenv-vm` to produce `zz_generated.*.go` files.
 4. Implement `Create()` and `Delete()` functions in `create.go` and `delete.go`.
 
 Generated files (never edit manually):
@@ -161,8 +162,7 @@ Generated files (never edit manually):
 | File                       | Content                              |
 |----------------------------|--------------------------------------|
 | `zz_generated.main.go`    | Bootstrap and MCP server setup       |
-| `zz_generated.mcp.go`     | MCP tool registration and wrappers   |
-| `zz_generated.validate.go`| OpenAPI-based validation             |
+| `zz_generated.mcp.go`     | MCP tools and OpenAPI-based validation |
 | `zz_generated.spec.go`    | Spec type definitions (in `api/v1/`) |
 | `zz_generated.docs.go`    | Generated documentation              |
 
@@ -198,9 +198,11 @@ Valid tags: `unit`, `integration`, `e2e`, `e2e_libvirt`, `e2e_libvirt_delete`.
 // limitations under the License.
 ```
 
-**Generated files.** Files matching `zz_generated.*.go` are produced by `forge build generate-testenv-vm`. Never edit them manually.
+**Generated files.** Files matching `zz_generated.*.go` are produced by `forge build gen-testenv-vm`. Never edit them manually.
 
-**Linting.** Run `forge test run lint` before committing. `lint-tags` validates build tags. `lint-licenses` validates license headers.
+**Formatting.** `forge build` formats every Go file.
+
+**Linting.** Run `forge test run lint` before committing. `lint-tags` validates build tags. `lint-license` validates LICENSE and the license header of every source file.
 
 ## License
 

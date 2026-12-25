@@ -273,8 +273,8 @@ func TestGetProviderForResource(t *testing.T) {
 			expected:        "", // Default not in list
 		},
 		{
-			name:     "no providers match",
-			kind:     "storage",
+			name: "no providers match",
+			kind: "storage",
 			providers: []v1.ProviderConfig{
 				{Name: "vm-provider"},
 			},
@@ -297,10 +297,10 @@ func TestGetProviderForResource(t *testing.T) {
 			expected: "",
 		},
 		{
-			name:     "empty provider list",
-			kind:     "vm",
+			name:      "empty provider list",
+			kind:      "vm",
 			providers: []v1.ProviderConfig{},
-			expected: "",
+			expected:  "",
 		},
 		{
 			name:            "empty provider list with default",

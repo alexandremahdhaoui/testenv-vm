@@ -66,7 +66,6 @@ func TestACanceledCallStopsTheWorkOfTheProviderAndWaitsForItsAnswer(t *testing.T
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(200*time.Millisecond, cancel)
 	result, err := o.manager.Call(ctx, "stub", "vm_create", map[string]any{"name": "a"})
-
 	if err != nil {
 		t.Fatalf("Call() error = %v, want the answer of the provider", err)
 	}
