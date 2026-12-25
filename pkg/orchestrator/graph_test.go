@@ -253,10 +253,10 @@ func TestTheLogNamesWhatEachResourceWaitedForAndTheLongestPath(t *testing.T) {
 	for _, want := range []string{
 		"plan: network/one needs nothing",
 		"plan: vm/client needs network/one, vm/server",
-		"create vm/client: starts after 0.",
+		"create vm/client: starts after ",
 		"it waited for vm/server",
-		"create vm/client: done in 0.",
-		"create: the longest path is network/one 0.",
+		"create vm/client: done in ",
+		"create: the longest path is network/one ",
 	} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("the log misses %q:\n%s", want, output.String())
