@@ -29,6 +29,9 @@ build:
     src: ./cmd/testenv-vm
     dest: ./build/bin
     engine: forge://go-build
+    platforms:
+      - linux/amd64
+      - linux/arm64
 
   - name: testenv-vm-provider-stub
     src: ./cmd/providers/testenv-vm-provider-stub
