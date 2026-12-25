@@ -296,13 +296,13 @@ The program `virt-customize` does this work as your normal user, and it needs a 
 Ubuntu lets only root read the kernel. Run this command once, and again after an update installs a new kernel:
 
 ```shell
-sudo chmod 0644 /boot/vmlinuz-*
+sudo chmod 0644 /boot/vmlinu?-*
 ```
 
 WSL has no kernel in `/boot`. Run this command once on WSL:
 
 ```shell
-sudo apt-get install --yes --no-install-recommends linux-image-virtual && sudo chmod 0644 /boot/vmlinuz-*
+sudo apt-get install --yes --no-install-recommends linux-image-virtual && sudo chmod 0644 /boot/vmlinu?-*
 ```
 
 A kernel in another directory works without root. Name it with the variables `SUPERMIN_KERNEL`, `SUPERMIN_KERNEL_VERSION` and `SUPERMIN_MODULES`. The directory of `SUPERMIN_MODULES` needs the file `modules.dep` from `depmod`.
