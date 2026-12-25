@@ -22,12 +22,16 @@ import (
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 )
 
-func Delete(ctx context.Context, input engineframework.DeleteInput, _ *v1.Spec) error {
+func Delete(ctx context.Context, input engineframework.DeleteInput, spec *v1.Spec) error {
 	log.Printf("Handling delete request: testID=%s", input.TestID)
 	ctx, done := untilInterrupted(ctx)
 	defer done()
 
-	recordDir, providerDir, err := stateDirsForDelete(input)
+	var specStateDir string
+	if spec != nil {
+		specStateDir = spec.StateDir
+	}
+	recordDir, providerDir, err := stateDirsForDelete(input, specStateDir)
 	if err != nil {
 		return err
 	}

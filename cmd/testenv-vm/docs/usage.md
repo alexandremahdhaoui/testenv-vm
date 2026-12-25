@@ -276,7 +276,7 @@ Some providers can never delete a resource, for example because the machine that
 
 `delete` refuses an environment in two cases, and the error lists the resources that may still exist with the names that the provider knows:
 
-- The metadata of the environment has no `testenv-vm.stateDir`, and no record exists. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
+- The metadata of the environment has no `testenv-vm.stateDir`, and the state directory that `create` received holds no record. An older forge does not hand the `spec` of `create` to `delete`. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
 - The directory `{stateDir}/state` is lost, for example after a cleanup of `/tmp`. Delete the resources by hand, and remove the entry of the environment from the artifact store of forge.
 
 ## Environment Variables

@@ -346,6 +346,38 @@ func TestDeleteSucceedsAfterACreateThatFailedBeforeItsFirstResource(t *testing.T
 	}
 }
 
+func TestDeleteAfterAFailedCreateFindsTheStateDirectoryInWhatTheCreateReceived(t *testing.T) {
+	for _, declared := range []string{"declared", ""} {
+		project := t.TempDir()
+		args := map[string]any{
+			"testID": "env", "stage": "e2e", "tmpDir": t.TempDir(), "rootDir": project, "metadata": map[string]string{},
+			"spec": map[string]any{
+				"providers": []any{map[string]any{"name": "stub", "engine": filepath.Join(project, "missing"), "default": true}},
+			},
+		}
+		stateDir := filepath.Join(project, ".forge", "testenv-vm", "state")
+		if declared != "" {
+			stateDir = filepath.Join(project, declared)
+			args["spec"].(map[string]any)["stateDir"] = stateDir
+		}
+		if created := callEngineInNewProcess(t, engineCall{workDir: t.TempDir(), tool: "create", args: args}); !created.failed {
+			t.Fatal("create succeeded without a provider")
+		}
+		if len(recordedEnvironments(t, stateDir)) != 1 {
+			t.Fatalf("the failed create left no record in %s", stateDir)
+		}
+
+		deleted := callEngineInNewProcess(t, engineCall{workDir: t.TempDir(), tool: "delete", args: args})
+
+		if deleted.failed {
+			t.Fatalf("stateDir %q: delete failed: %s", declared, deleted.message)
+		}
+		if records := recordedEnvironments(t, stateDir); len(records) != 0 {
+			t.Errorf("stateDir %q: delete reported success and left %v", declared, records)
+		}
+	}
+}
+
 func TestTheDefaultStateDirectoryLiesInTheProjectAlsoWhenTheEngineRunsElsewhere(t *testing.T) {
 	project := t.TempDir()
 	createThatNeverStartsItsProvider(t, t.TempDir(), project)

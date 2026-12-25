@@ -44,7 +44,7 @@ func stateDirsForCreate(specStateDir, projectDir string) (recordDir, providerDir
 	return recordDir, recordDir, nil
 }
 
-func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerDir string, err error) {
+func stateDirsForDelete(input engineframework.DeleteInput, specStateDir string) (recordDir, providerDir string, err error) {
 	if recorded := input.Metadata[stateDirMetadataKey]; recorded != "" {
 		if err := state.NewStore(recorded).CheckRecordDirectory(); err != nil {
 			return "", "", fmt.Errorf(
@@ -53,9 +53,9 @@ func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerD
 		}
 		return recorded, "", nil
 	}
-	recordDir, err = filepath.Abs(cmp.Or(stateDirOfTheCaller, defaultStateDir))
+	recordDir, providerDir, err = stateDirsForCreate(specStateDir, input.RootDir)
 	if err != nil {
-		return "", "", fmt.Errorf("resolving the state directory %q: %w", stateDirOfTheCaller, err)
+		return "", "", err
 	}
 	if record := state.NewStore(recordDir).RecordPath(input.TestID); !state.NewStore(recordDir).Exists(input.TestID) {
 		return "", "", fmt.Errorf(
@@ -63,5 +63,5 @@ func stateDirsForDelete(input engineframework.DeleteInput) (recordDir, providerD
 			input.TestID, stateDirMetadataKey, record,
 			orchestrator.DescribeLostResources(input.TestID, input.Metadata), orchestrator.StateDirVariable)
 	}
-	return recordDir, stateDirOfTheCaller, nil
+	return recordDir, providerDir, nil
 }
