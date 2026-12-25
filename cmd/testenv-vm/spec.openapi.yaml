@@ -40,7 +40,7 @@ components:
           description: Directory for caching downloaded VM base images.
         defaultBaseImage:
           type: string
-          description: Default base image to use for VMs. Can be a well-known reference or HTTPS URL.
+          description: Path of a disk image on this machine. A VM uses it only when its disk.baseImage names it as {{ .DefaultBaseImage }}.
         images:
           type: array
           description: VM base images to download and cache.

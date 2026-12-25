@@ -73,7 +73,7 @@ The provider `engine` line keeps `go://` because `pkg/provider/manager.go` resol
 | `artifactDir` | string | Directory for storing artifacts (keys, logs) |
 | `cleanupOnFailure` | bool | Clean up resources on failure (default: true) |
 | `imageCacheDir` | string | Directory for caching VM base images |
-| `defaultBaseImage` | string | Default base image for VMs |
+| `defaultBaseImage` | string | Path of a disk image, which a VM names as `{{ .DefaultBaseImage }}` |
 | `providers` | array | Provider configurations (required) |
 | `defaultProvider` | string | Name of default provider |
 | `keys` | array | SSH key resources |
@@ -243,7 +243,7 @@ Resources can reference each other using Go templates:
 | `{{ .Images.<name>.Path }}` | Path to cached image |
 | `{{ .DefaultBaseImage }}` | Default base image path |
 
-A resource waits for every resource that its templates name. A template that reads a whole kind, for example `{{ range .Keys }}`, waits for all resources of this kind. A template that hands over all values at once, for example `{{ . }}`, is refused, because its needs stay unknown. A template that prints an empty value is an error. Ask with `{{ if }}` when a value may be empty.
+A resource waits for every resource that its templates name. A template that reads a whole kind, for example `{{ range .Keys }}`, waits for all resources of this kind. A template that hands over all values at once, for example `{{ . }}`, is refused, because its needs stay unknown. A template that prints an empty value is an error. Ask with `{{ if }}` when a value may be empty. Ask with `{{ if index .Env "X" }}` when the variable `X` may be unset.
 
 ## Image Management
 

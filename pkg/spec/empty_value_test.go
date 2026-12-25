@@ -32,13 +32,17 @@ func contextWithAnEmptyAddress() *TemplateContext {
 func TestATemplateThatPrintsNothingIsAnError(t *testing.T) {
 	for template, name := range map[string]string{
 		`{{ .VMs.a.IP }}`: `.VMs.a.IP`,
-		`x {{ if .Env.SET }}{{ .VMs.a.IP }}{{ end }}`: `.VMs.a.IP`,
-		`{{ range .VMs }}{{ .IP }}{{ end }}`:          `.IP`,
-		`{{ .VMs.nobody.IP }}`:                        `nobody`,
-		`{{ .Env.UNSET }}`:                            `UNSET`,
-		`{{ (index .Keys "no-body").PublicKey }}`:     `no-body`,
-		`{{ .Keys.no-body.PublicKey }}`:               `no-body`,
-		`{{ .DefaultBaseImage }}`:                     `.DefaultBaseImage`,
+		`x {{ if .Env.SET }}{{ .VMs.a.IP }}{{ end }}`:              `.VMs.a.IP`,
+		`{{ range .VMs }}{{ .IP }}{{ end }}`:                       `.IP`,
+		`{{ .VMs.nobody.IP }}`:                                     `nobody`,
+		`{{ .Env.UNSET }}`:                                         `UNSET`,
+		`{{ (index .Keys "no-body").PublicKey }}`:                  `no-body`,
+		`{{ .Keys.no-body.PublicKey }}`:                            `no-body`,
+		`{{ .DefaultBaseImage }}`:                                  `.DefaultBaseImage`,
+		`{{ if .VMs.a.IP }}x{{ else }}{{ .VMs.a.IP }}{{ end }}`:    `.VMs.a.IP`,
+		`{{ with .VMs.a.IP }}x{{ else }}{{ .VMs.a.IP }}{{ end }}`:  `.VMs.a.IP`,
+		`{{ range .Networks }}x{{ else }}{{ .VMs.a.IP }}{{ end }}`: `.VMs.a.IP`,
+		`{{ if .Env.UNSET }}x{{ end }}`:                            `{{ if index .Env "NAME" }}`,
 	} {
 		rendered, err := RenderString(template, contextWithAnEmptyAddress())
 		if err == nil || !strings.Contains(err.Error(), name) {
@@ -49,11 +53,12 @@ func TestATemplateThatPrintsNothingIsAnError(t *testing.T) {
 
 func TestATemplateMayAskWhetherAValueIsEmpty(t *testing.T) {
 	for template, want := range map[string]string{
-		`a{{ if .VMs.a.IP }}{{ .VMs.a.IP }}{{ end }}`:          "a",
-		`{{ $x := .VMs.a.IP }}{{ .Env.SET }}`:                  "x",
-		`{{/* nothing */}}`:                                    "",
-		`{{ .Keys.with-hyphen.PublicKey }} .Keys.a-b.c`:        "ssh-ed25519 AAAA .Keys.a-b.c",
-		`{{ range $name, $key := .Keys }}{{ $name }}{{ end }}`: "with-hyphen",
+		`a{{ if .VMs.a.IP }}{{ .VMs.a.IP }}{{ end }}`:           "a",
+		`{{ $x := .VMs.a.IP }}{{ .Env.SET }}`:                   "x",
+		`a{{ if index .Env "UNSET" }}{{ .Env.UNSET }}{{ end }}`: "a",
+		`{{/* nothing */}}`:                                     "",
+		`{{ .Keys.with-hyphen.PublicKey }} .Keys.a-b.c`:         "ssh-ed25519 AAAA .Keys.a-b.c",
+		`{{ range $name, $key := .Keys }}{{ $name }}{{ end }}`:  "with-hyphen",
 	} {
 		rendered, err := RenderString(template, contextWithAnEmptyAddress())
 		if err != nil || rendered != want {

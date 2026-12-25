@@ -68,6 +68,24 @@ func TestDeletingTheEnvironmentDeletesAMachineWhoseRuntimeCreationFailed(t *test
 	}
 }
 
+func TestATemplateNoLongerSeesAMachineThatTheTestDeleted(t *testing.T) {
+	provider := newFaultyStub(t)
+	created := mustCreate(t, orchestratorIn(t, t.TempDir()), provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, nil))
+	_, _ = created.Provisioner.CreateVM(context.Background(), "extra", runtimeVMSpec())
+	if err := created.Provisioner.DeleteVM(context.Background(), "extra"); err != nil {
+		t.Fatalf("DeleteVM() error = %v", err)
+	}
+
+	next := runtimeVMSpec()
+	next.CloudInit.Hostname = "next{{ range .VMs }}-{{ .Name }}{{ end }}"
+	_, _ = created.Provisioner.CreateVM(context.Background(), "next", next)
+
+	request := provider.vmRequest(created.Artifact.Env["TESTENV_VM_NAME_PREFIX"] + "-next")
+	if hostname := request.Spec.CloudInit.Hostname; hostname != "next" {
+		t.Errorf("hostname = %q, want next, because the machine extra is deleted", hostname)
+	}
+}
+
 func TestAMachineThatDeleteVMCouldNotDeleteStaysInTheRecord(t *testing.T) {
 	provider := newFaultyStub(t)
 	o := orchestratorIn(t, t.TempDir())

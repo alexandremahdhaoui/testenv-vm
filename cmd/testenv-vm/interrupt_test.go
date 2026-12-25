@@ -18,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -179,6 +180,20 @@ func TestCtrlCDeletesTheMachineAlsoWhenTheCallerEndsAtOnce(t *testing.T) {
 			t.Errorf("the provider never got %s: %s", tool, engine.providerCalls())
 		}
 	}
+}
+
+func TestTheFirstCtrlCAfterTheCallerLeftDoesNotEndTheEngine(t *testing.T) {
+	caller, leave := context.WithCancel(context.Background())
+	interrupted, done := untilInterrupted(caller)
+	defer done()
+	leave()
+	<-interrupted.Done()
+	time.Sleep(50 * time.Millisecond)
+
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
 }
 
 func TestASecondCtrlCEndsTheEngineAtOnceAndTheRecordStays(t *testing.T) {

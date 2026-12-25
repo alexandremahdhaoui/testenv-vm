@@ -22,7 +22,7 @@ Provisions SSH keys, networks and virtual machines through a provider such as li
 
 - **Type:** `string`
 - **Required:** No
-- **Description:** Default base image to use for VMs. Can be a well-known reference or HTTPS URL.
+- **Description:** Path of a disk image on this machine. A VM uses it only when its disk.baseImage names it as {{ .DefaultBaseImage }}.
 
 ### `defaultProvider`
 

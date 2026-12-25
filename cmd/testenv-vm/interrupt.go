@@ -25,7 +25,11 @@ func untilInterrupted(ctx context.Context) (context.Context, context.CancelFunc)
 	keepRunningWithoutReader := make(chan os.Signal, 1)
 	signal.Notify(keepRunningWithoutReader, syscall.SIGPIPE)
 
-	interrupted, restoreDefault := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	context.AfterFunc(interrupted, restoreDefault)
+	signalled, restoreDefault := signal.NotifyContext(context.WithoutCancel(ctx), os.Interrupt, syscall.SIGTERM)
+	interrupted, stop := context.WithCancelCause(ctx)
+	context.AfterFunc(signalled, func() {
+		restoreDefault()
+		stop(context.Cause(signalled))
+	})
 	return interrupted, restoreDefault
 }

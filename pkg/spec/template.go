@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"regexp"
 	"strconv"
+	"strings"
 	"text/template"
 	"text/template/parse"
 )
@@ -142,6 +143,9 @@ func RenderString(tmpl string, ctx *TemplateContext) (string, error) {
 
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, ctx); err != nil {
+		if strings.Contains(err.Error(), "map has no entry for key") {
+			err = fmt.Errorf("%w: ask with {{ if index .Env \"NAME\" }} for a variable that may be unset", err)
+		}
 		return "", fmt.Errorf("failed to execute template %q: %w", tmpl, err)
 	}
 
