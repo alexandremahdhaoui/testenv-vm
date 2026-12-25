@@ -274,9 +274,12 @@ Some providers can never delete a resource, for example because the machine that
 2. Remove the record file that the error names.
 3. Delete the environment again. testenv-vm then has nothing to do and reports success. An environment of an older testenv-vm also needs its entry removed from the artifact store of forge.
 
-`delete` refuses an environment in two cases, and the error lists the resources that may still exist with the names that the provider knows:
+`delete` works only on the entry of testenv-vm that forge calls it for. One environment can hold two entries of testenv-vm, and the record names its entry with a digest of the `spec` and the variables that `create` received. A forge before v0.57.0 hands neither of them to `delete`, so `delete` then trusts the metadata `testenv-vm.stateDir`.
 
-- The metadata of the environment has no `testenv-vm.stateDir`, and the state directory that `create` received holds no record. An older forge does not hand the `spec` of `create` to `delete`. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
+`delete` refuses an environment in three cases:
+
+- The record in the state directory belongs to another entry. Nothing gets deleted. Delete the environment again after the other entry is gone.
+- No record of the entry exists. The error lists the resources that may still exist with the names that the provider knows. Set `TESTENV_VM_STATE_DIR` to the `stateDir` of forge.yaml, and check it for a typo.
 - The directory `{stateDir}/state` is lost, for example after a cleanup of `/tmp`. Delete the resources by hand, and remove the entry of the environment from the artifact store of forge.
 
 ## Environment Variables

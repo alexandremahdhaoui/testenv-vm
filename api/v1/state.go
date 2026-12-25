@@ -25,6 +25,7 @@ const (
 
 type EnvironmentState struct {
 	ID            string         `json:"id"`
+	EntryDigest   string         `json:"entryDigest,omitempty"`
 	Stage         string         `json:"stage"`
 	Status        string         `json:"status"`
 	CreatedAt     string         `json:"createdAt"`

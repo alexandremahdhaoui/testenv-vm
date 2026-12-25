@@ -378,6 +378,187 @@ func TestDeleteAfterAFailedCreateFindsTheStateDirectoryInWhatTheCreateReceived(t
 	}
 }
 
+type entryOfForge struct {
+	project  string
+	stateDir string
+	network  string
+	provider string
+	metadata map[string]string
+	env      map[string]string
+}
+
+func (e entryOfForge) args() map[string]any {
+	spec := map[string]any{
+		"providers": []any{map[string]any{"name": "stub", "engine": e.provider, "default": true}},
+		"networks": []any{map[string]any{
+			"name": e.network, "kind": "nat", "provider": "stub",
+			"spec": map[string]any{"cidr": "192.168.100.0/24"},
+		}},
+	}
+	if e.stateDir != "" {
+		spec["stateDir"] = e.stateDir
+	}
+	args := map[string]any{
+		"testID": "env", "stage": "e2e", "tmpDir": filepath.Join(e.project, "tmp"), "rootDir": e.project,
+		"metadata": map[string]string{}, "spec": spec,
+	}
+	if e.metadata != nil {
+		args["metadata"] = e.metadata
+	}
+	if e.env != nil {
+		args["env"] = e.env
+	}
+	return args
+}
+
+func createFirstEntryAndFailTheSecond(t *testing.T, first, second entryOfForge) (createdFirst, failedSecond entryOfForge) {
+	t.Helper()
+	created := callEngineInNewProcess(t, engineCall{workDir: first.project, tool: "create", args: first.args()})
+	if created.failed {
+		t.Fatalf("create of the first entry failed: %s", created.message)
+	}
+	first.metadata, second.metadata = created.metadata, created.metadata
+	if answer := callEngineInNewProcess(t, engineCall{workDir: second.project, tool: "create", args: second.args()}); !answer.failed {
+		t.Fatal("create of the second entry succeeded")
+	}
+	return first, second
+}
+
+func deleteEntry(t *testing.T, entry entryOfForge) engineAnswer {
+	t.Helper()
+	return callEngineInNewProcess(t, engineCall{workDir: entry.project, tool: "delete", args: entry.args()})
+}
+
+func recordOfTheFirstEntry(t *testing.T, stateDir string) string {
+	t.Helper()
+	record, err := os.ReadFile(filepath.Join(stateDir, "state", "testenv-env.json"))
+	if err != nil {
+		t.Fatalf("the record of the first entry is gone: %v", err)
+	}
+	return string(record)
+}
+
+func TestDeleteOfAFailedSecondEntryNeverTouchesTheFirstEntry(t *testing.T) {
+	for _, testCase := range []struct {
+		name                  string
+		firstDir, secondDir   string
+		secondProvider        string
+		secondDeleteIsRefused bool
+		differsOnlyInEnv      bool
+	}{
+		{"the second entry failed after its record", "first", "second", "missing", false, false},
+		{"the second entry failed before its record", "first", "file/below", "missing", true, false},
+		{"both entries share the default directory", "", "", stubProviderBinary, true, false},
+		{"both entries share a declared directory", "shared", "shared", stubProviderBinary, true, false},
+		{"both entries have the same spec", "", "", stubProviderBinary, true, true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			project := t.TempDir()
+			if err := os.WriteFile(filepath.Join(project, "file"), nil, 0o600); err != nil {
+				t.Fatalf("writing the file that blocks a state directory: %v", err)
+			}
+			firstDir := filepath.Join(project, ".forge", "testenv-vm", "state")
+			first := entryOfForge{project: project, network: "one", provider: stubProviderBinary}
+			second := entryOfForge{project: project, network: "two", provider: testCase.secondProvider}
+			if testCase.firstDir != "" {
+				firstDir = filepath.Join(project, testCase.firstDir)
+				first.stateDir = firstDir
+				second.stateDir = filepath.Join(project, testCase.secondDir)
+			}
+			if testCase.differsOnlyInEnv {
+				second.network, second.env = first.network, map[string]string{"TESTENV_VM_NAME_PREFIX": "of the first entry"}
+			}
+			first, second = createFirstEntryAndFailTheSecond(t, first, second)
+			before := recordOfTheFirstEntry(t, firstDir)
+
+			deletedSecond := deleteEntry(t, second)
+
+			if deletedSecond.failed != testCase.secondDeleteIsRefused {
+				t.Errorf("delete of the second entry answered failed=%v %q", deletedSecond.failed, deletedSecond.message)
+			}
+			if after := recordOfTheFirstEntry(t, firstDir); after != before {
+				t.Errorf("delete of the second entry changed the record of the first one from %s to %s", before, after)
+			}
+			if second.stateDir != "" && second.stateDir != firstDir {
+				if records := recordedEnvironments(t, second.stateDir); len(records) != 0 {
+					t.Errorf("delete of the second entry left %v", records)
+				}
+			}
+			if deletedFirst := deleteEntry(t, first); deletedFirst.failed {
+				t.Errorf("delete of the first entry failed: %s", deletedFirst.message)
+			}
+			if records := recordedEnvironments(t, firstDir); len(records) != 0 {
+				t.Errorf("delete of the first entry left %v", records)
+			}
+		})
+	}
+}
+
+func TestDeleteFindsTheEntryThatWasCreatedWithTheVariableOfTheCaller(t *testing.T) {
+	project := t.TempDir()
+	callerDir := filepath.Join(project, "caller")
+	entry := entryOfForge{project: project, network: "one", provider: stubProviderBinary, env: map[string]string{"KUBECONFIG": "k"}}
+	created := callEngineInNewProcess(t, engineCall{workDir: project, stateDir: callerDir, tool: "create", args: entry.args()})
+	if created.failed {
+		t.Fatalf("create failed: %s", created.message)
+	}
+	entry.metadata = created.metadata
+
+	deleted := deleteEntry(t, entry)
+
+	if deleted.failed {
+		t.Fatalf("delete failed: %s", deleted.message)
+	}
+	if records := recordedEnvironments(t, callerDir); len(records) != 0 {
+		t.Errorf("delete left %v", records)
+	}
+}
+
+func TestASecondDeleteOfTheSameEntrySucceeds(t *testing.T) {
+	project := t.TempDir()
+	entry := entryOfForge{project: project, network: "one", provider: stubProviderBinary}
+	created := callEngineInNewProcess(t, engineCall{workDir: project, tool: "create", args: entry.args()})
+	if created.failed {
+		t.Fatalf("create failed: %s", created.message)
+	}
+	entry.metadata = created.metadata
+	for range 2 {
+		if deleted := deleteEntry(t, entry); deleted.failed {
+			t.Fatalf("delete failed: %s", deleted.message)
+		}
+	}
+}
+
+func TestDeleteAcceptsTheRecordOfAnOlderEngineInTheDirectoryOfTheEntry(t *testing.T) {
+	project := t.TempDir()
+	stateDir := filepath.Join(project, "declared")
+	created := createWithDeclaredStateDir(t, project, stateDir)
+	path := filepath.Join(stateDir, "state", "testenv-env.json")
+	record := map[string]any{}
+	if err := json.Unmarshal([]byte(recordOfTheFirstEntry(t, stateDir)), &record); err != nil {
+		t.Fatalf("parsing %s: %v", path, err)
+	}
+	delete(record, "entryDigest")
+	older, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("writing the record of an older engine: %v", err)
+	}
+	if err := os.WriteFile(path, older, 0o600); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+
+	deleted := deleteEntry(t, entryOfForge{
+		project: project, stateDir: stateDir, network: "one", provider: stubProviderBinary, metadata: created.metadata,
+	})
+
+	if deleted.failed {
+		t.Fatalf("delete failed: %s", deleted.message)
+	}
+	if records := recordedEnvironments(t, stateDir); len(records) != 0 {
+		t.Errorf("delete left %v", records)
+	}
+}
+
 func TestTheDefaultStateDirectoryLiesInTheProjectAlsoWhenTheEngineRunsElsewhere(t *testing.T) {
 	project := t.TempDir()
 	createThatNeverStartsItsProvider(t, t.TempDir(), project)

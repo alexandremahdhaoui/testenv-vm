@@ -65,6 +65,10 @@ func Create(ctx context.Context, input engineframework.CreateInput, spec *v1.Spe
 	ctx, done := untilInterrupted(ctx)
 	defer done()
 
+	digest, err := digestOfTheEntry(input.Spec, input.Env)
+	if err != nil {
+		return nil, err
+	}
 	recordDir, providerDir, err := stateDirsForCreate(spec.StateDir, input.RootDir)
 	if err != nil {
 		return nil, err
@@ -77,13 +81,14 @@ func Create(ctx context.Context, input engineframework.CreateInput, spec *v1.Spe
 	}
 
 	createResult, err := o.Create(ctx, &v1.CreateInput{
-		TestID:   input.TestID,
-		Stage:    input.Stage,
-		TmpDir:   input.TmpDir,
-		RootDir:  input.RootDir,
-		Metadata: input.Metadata,
-		Spec:     spec.ToMap(),
-		Env:      input.Env,
+		TestID:      input.TestID,
+		EntryDigest: digest,
+		Stage:       input.Stage,
+		TmpDir:      input.TmpDir,
+		RootDir:     input.RootDir,
+		Metadata:    input.Metadata,
+		Spec:        spec.ToMap(),
+		Env:         input.Env,
 	})
 	if err != nil {
 		log.Printf("Create failed: %v", err)

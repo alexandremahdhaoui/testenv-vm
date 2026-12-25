@@ -97,6 +97,7 @@ func (o *Orchestrator) Create(ctx context.Context, input *v1.CreateInput) (*Crea
 	now := time.Now().UTC().Format(time.RFC3339)
 	envState := &v1.EnvironmentState{
 		ID:          input.TestID,
+		EntryDigest: input.EntryDigest,
 		Stage:       input.Stage,
 		Status:      v1.StatusCreating,
 		CreatedAt:   now,

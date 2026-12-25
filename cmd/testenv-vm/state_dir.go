@@ -16,11 +16,14 @@ package main
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/alexandremahdhaoui/forge/pkg/engineframework"
+	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/state"
 )
@@ -44,24 +47,91 @@ func stateDirsForCreate(specStateDir, projectDir string) (recordDir, providerDir
 	return recordDir, recordDir, nil
 }
 
-func stateDirsForDelete(input engineframework.DeleteInput, specStateDir string) (recordDir, providerDir string, err error) {
-	if recorded := input.Metadata[stateDirMetadataKey]; recorded != "" {
-		if err := state.NewStore(recorded).CheckRecordDirectory(); err != nil {
-			return "", "", fmt.Errorf(
-				"finding the record of test environment %q: %w: %s: delete them by hand and remove the environment from the artifact store of forge",
-				input.TestID, err, orchestrator.DescribeLostResources(input.TestID, input.Metadata))
-		}
-		return recorded, "", nil
+func digestOfTheEntry(spec map[string]any, env map[string]string) (string, error) {
+	received, err := json.Marshal(struct {
+		Spec map[string]any    `json:"spec,omitempty"`
+		Env  map[string]string `json:"env,omitempty"`
+	}{spec, env})
+	if err != nil {
+		return "", fmt.Errorf("computing the digest of the entry: %w", err)
 	}
-	recordDir, providerDir, err = stateDirsForCreate(specStateDir, input.RootDir)
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(received)), nil
+}
+
+func stateDirsForDelete(input engineframework.DeleteInput, specStateDir string) (recordDir, providerDir string, err error) {
+	declaredDir, providerDir, err := stateDirsForCreate(specStateDir, input.RootDir)
 	if err != nil {
 		return "", "", err
 	}
-	if record := state.NewStore(recordDir).RecordPath(input.TestID); !state.NewStore(recordDir).Exists(input.TestID) {
-		return "", "", fmt.Errorf(
-			"finding the record of test environment %q: its metadata has no %s and %s does not exist: %s: set %s to the stateDir of forge.yaml and delete the environment again, or remove the environment from the artifact store of forge when none of them exists",
-			input.TestID, stateDirMetadataKey, record,
-			orchestrator.DescribeLostResources(input.TestID, input.Metadata), orchestrator.StateDirVariable)
+	dirOfTheMetadata := input.Metadata[stateDirMetadataKey]
+
+	olderForgeHandsOverNoCreate := input.RootDir == ""
+	if olderForgeHandsOverNoCreate {
+		if dirOfTheMetadata != "" {
+			return dirOfTheMetadata, "", refuseLostRecords(input, dirOfTheMetadata)
+		}
+		if !state.NewStore(declaredDir).Exists(input.TestID) {
+			return "", "", refuseMissingRecord(input, declaredDir)
+		}
+		return declaredDir, providerDir, nil
 	}
-	return recordDir, providerDir, nil
+
+	digest, err := digestOfTheEntry(input.Spec, input.Env)
+	if err != nil {
+		return "", "", err
+	}
+	declared, err := recordIn(declaredDir, input.TestID)
+	if err != nil {
+		return "", "", err
+	}
+	isRecordOfAnOlderEngine := declared != nil && declared.EntryDigest == "" && dirOfTheMetadata == declaredDir
+	switch {
+	case declared != nil && (declared.EntryDigest == digest || isRecordOfAnOlderEngine):
+		return declaredDir, providerDir, nil
+	case declared != nil:
+		return "", "", fmt.Errorf(
+			"finding the record of this entry of testenv-vm in test environment %q: %s belongs to another entry, so nothing was deleted: delete the environment again after the other entry is gone",
+			input.TestID, state.NewStore(declaredDir).RecordPath(input.TestID))
+	case dirOfTheMetadata == declaredDir:
+		return declaredDir, providerDir, refuseLostRecords(input, declaredDir)
+	case dirOfTheMetadata == "":
+		return "", "", refuseMissingRecord(input, declaredDir)
+	}
+
+	createdWithAnotherVariable, err := recordIn(dirOfTheMetadata, input.TestID)
+	if err != nil {
+		return "", "", err
+	}
+	if createdWithAnotherVariable == nil || createdWithAnotherVariable.EntryDigest != digest {
+		return "", "", refuseMissingRecord(input, declaredDir)
+	}
+	return dirOfTheMetadata, "", nil
+}
+
+func recordIn(dir, testID string) (*v1.EnvironmentState, error) {
+	store := state.NewStore(dir)
+	if !store.Exists(testID) {
+		return nil, nil
+	}
+	record, err := store.Load(testID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the record of test environment %q: %w", testID, err)
+	}
+	return record, nil
+}
+
+func refuseLostRecords(input engineframework.DeleteInput, dir string) error {
+	if err := state.NewStore(dir).CheckRecordDirectory(); err != nil {
+		return fmt.Errorf(
+			"finding the record of test environment %q: %w: %s: delete them by hand and remove the environment from the artifact store of forge",
+			input.TestID, err, orchestrator.DescribeLostResources(input.TestID, input.Metadata))
+	}
+	return nil
+}
+
+func refuseMissingRecord(input engineframework.DeleteInput, dir string) error {
+	return fmt.Errorf(
+		"finding the record of test environment %q: %s does not exist: %s: set %s to the stateDir of forge.yaml and delete the environment again, or remove the environment from the artifact store of forge when none of them exists",
+		input.TestID, state.NewStore(dir).RecordPath(input.TestID),
+		orchestrator.DescribeLostResources(input.TestID, input.Metadata), orchestrator.StateDirVariable)
 }

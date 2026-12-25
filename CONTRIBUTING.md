@@ -178,7 +178,7 @@ Re-run code generation after modifying `spec.openapi.yaml` or `forge-dev.yaml`.
 package foo
 ```
 
-Valid tags: `unit`, `integration`, `e2e`, `e2e_libvirt`, `e2e_libvirt_delete`.
+Valid tags: `unit`, `integration`, `e2e`, `e2e_libvirt`, `e2e_libvirt_delete`, `e2e_boot`.
 
 **License headers.** Every `.go` file requires this header (after the build tag, if present):
 
