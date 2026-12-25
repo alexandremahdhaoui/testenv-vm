@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	makeKernelReadable = "sudo chmod 0644 /boot/vmlinuz-*"
+	makeKernelReadable = "sudo chmod 0644 /boot/vmlinu?-*"
 	installKernel      = "sudo apt-get install --yes --no-install-recommends linux-image-virtual && " + makeKernelReadable
 )
 
