@@ -469,8 +469,8 @@ func TestOrchestrator_buildArtifact_WithResources(t *testing.T) {
 	artifact := orchestrator.buildArtifact("test-1", envState, nil)
 
 	// Verify key artifact
-	if _, ok := artifact.Files["testenv-vm.key.ssh-key"]; !ok {
-		t.Error("missing key file in artifact.Files")
+	if got := artifact.Files["testenv-vm.key.ssh-key"]; got != "test-1/ssh-key" {
+		t.Errorf("the key file is %q, forge needs its path below the temporary directory of the stage", got)
 	}
 	if artifact.Metadata["testenv-vm.key.ssh-key.fingerprint"] != "SHA256:xxx" {
 		t.Error("missing or incorrect key fingerprint in metadata")

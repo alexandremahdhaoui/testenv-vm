@@ -290,21 +290,24 @@ func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentStat
 	}
 
 	if isoConfig != nil {
-		artifact.Env["TESTENV_VM_NAME_PREFIX"] = isoConfig.NamePrefix
+		artifact.Env[namePrefixVariable] = isoConfig.NamePrefix
 	}
+
+	variablesOfKey.export(artifact.Env, envState.Resources.Keys)
+	variablesOfNetwork.export(artifact.Env, envState.Resources.Networks)
+	variablesOfVM.export(artifact.Env, envState.Resources.VMs)
 
 	for name, keyState := range envState.Resources.Keys {
 		if keyState.State != nil {
 			if privateKeyPath, ok := keyState.State["privateKeyPath"].(string); ok && privateKeyPath != "" {
 				relPath := privateKeyPath
 				if envState.ArtifactDir != "" {
-					if rel, err := filepath.Rel(envState.ArtifactDir, privateKeyPath); err == nil {
+					if rel, err := filepath.Rel(filepath.Dir(envState.ArtifactDir), privateKeyPath); err == nil {
 						relPath = rel
 					}
 				}
 				artifact.Files[fmt.Sprintf("testenv-vm.key.%s", name)] = relPath
 				artifact.ManagedResources = append(artifact.ManagedResources, privateKeyPath)
-				artifact.Env[fmt.Sprintf("TESTENV_KEY_%s_PRIVATE_PATH", toEnvVarName(name))] = privateKeyPath
 			}
 
 			if publicKeyPath, ok := keyState.State["publicKeyPath"].(string); ok && publicKeyPath != "" {
@@ -324,12 +327,10 @@ func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentStat
 		if networkState.State != nil {
 			if ip, ok := networkState.State["ip"].(string); ok && ip != "" {
 				artifact.Metadata[fmt.Sprintf("testenv-vm.network.%s.ip", name)] = ip
-				artifact.Env[fmt.Sprintf("TESTENV_NETWORK_%s_IP", toEnvVarName(name))] = ip
 			}
 
 			if ifName, ok := networkState.State["interfaceName"].(string); ok && ifName != "" {
 				artifact.Metadata[fmt.Sprintf("testenv-vm.network.%s.interface", name)] = ifName
-				artifact.Env[fmt.Sprintf("TESTENV_NETWORK_%s_INTERFACE", toEnvVarName(name))] = ifName
 			}
 		}
 
@@ -341,21 +342,14 @@ func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentStat
 		if vmState.State != nil {
 			if ip, ok := vmState.State["ip"].(string); ok && ip != "" {
 				artifact.Metadata[fmt.Sprintf("testenv-vm.vm.%s.ip", name)] = ip
-				artifact.Env[fmt.Sprintf("TESTENV_VM_%s_IP", toEnvVarName(name))] = ip
 			}
 
 			if domain, ok := vmState.State["name"].(string); ok && domain != "" {
 				artifact.Metadata[fmt.Sprintf("testenv-vm.vm.%s.domain", name)] = domain
-				artifact.Env[fmt.Sprintf("TESTENV_VM_%s_DOMAIN", toEnvVarName(name))] = domain
 			}
 
 			if consoleOutput, ok := vmState.State["consoleOutput"].(string); ok && consoleOutput != "" {
 				artifact.Metadata[fmt.Sprintf("testenv-vm.vm.%s.consoleOutput", name)] = consoleOutput
-				artifact.Env[fmt.Sprintf("TESTENV_VM_%s_CONSOLE_OUTPUT", toEnvVarName(name))] = consoleOutput
-			}
-
-			if sshCmd, ok := vmState.State["sshCommand"].(string); ok && sshCmd != "" {
-				artifact.Env[fmt.Sprintf("TESTENV_VM_%s_SSH", toEnvVarName(name))] = sshCmd
 			}
 
 			if mac, ok := vmState.State["mac"].(string); ok && mac != "" {
@@ -368,13 +362,6 @@ func (o *Orchestrator) buildArtifact(testID string, envState *v1.EnvironmentStat
 	}
 
 	return artifact
-}
-
-func toEnvVarName(s string) string {
-	s = strings.ToUpper(s)
-	s = strings.ReplaceAll(s, "-", "_")
-	s = strings.ReplaceAll(s, ".", "_")
-	return s
 }
 
 func isNotFoundError(err error) bool {

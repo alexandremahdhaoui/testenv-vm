@@ -222,7 +222,7 @@ func TestLibvirtVMLifecycle(t *testing.T) {
 		t.Fatal("Key file not found in artifact")
 	}
 	if !filepath.IsAbs(keyPath) {
-		keyPath = filepath.Join(artifactDir, testID, keyPath)
+		keyPath = filepath.Join(artifactDir, keyPath)
 	}
 	if _, err := os.Stat(keyPath); err != nil {
 		t.Errorf("the key file of the artifact does not exist: %v", err)
