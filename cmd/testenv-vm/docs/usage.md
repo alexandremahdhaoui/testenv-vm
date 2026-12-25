@@ -264,6 +264,36 @@ images:
 
 Well-known images: `ubuntu:24.04`, `ubuntu:22.04`, `debian:12`
 
+`customize` installs packages and runs commands in the image before the first VM starts:
+
+```yaml
+images:
+  - name: ubuntu
+    spec:
+      source: ubuntu:24.04
+      customize:
+        packages:
+          - curl
+        runcmd:
+          - systemctl enable ssh
+```
+
+The program `virt-customize` does this work as your normal user, and it needs a Linux kernel that your user can read. testenv-vm checks the kernel before it downloads the image, and it refuses by name when it finds no kernel or a kernel that only root reads.
+
+Ubuntu lets only root read the kernel. Run this command once, and again after an update installs a new kernel:
+
+```shell
+sudo chmod 0644 /boot/vmlinuz-*
+```
+
+WSL has no kernel in `/boot`. Run this command once on WSL:
+
+```shell
+sudo apt-get install --yes --no-install-recommends linux-image-virtual && sudo chmod 0644 /boot/vmlinuz-*
+```
+
+A kernel in another directory works without root. Name it with the variables `SUPERMIN_KERNEL`, `SUPERMIN_KERNEL_VERSION` and `SUPERMIN_MODULES`. The directory of `SUPERMIN_MODULES` needs the file `modules.dep` from `depmod`.
+
 ## When a Deletion Fails
 
 A failed `delete` returns an error and keeps the record of the environment. The record is the file `{stateDir}/state/testenv-<testID>.json`, and the error names its full path. Run `forge test delete-env <stage> <testID>` again when the provider works.

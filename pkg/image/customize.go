@@ -16,14 +16,18 @@ package image
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
-	"golang.org/x/sys/unix"
+)
+
+const (
+	makeKernelReadable = "sudo chmod 0644 /boot/vmlinuz-*"
+	installKernel      = "sudo apt-get install --yes --no-install-recommends linux-image-virtual && " + makeKernelReadable
 )
 
 func checkVirtCustomize() error {
@@ -34,32 +38,55 @@ func checkVirtCustomize() error {
 	return nil
 }
 
-func checkKernelReadable() error {
-	var buf unix.Utsname
-	if err := unix.Uname(&buf); err != nil {
-		return fmt.Errorf("uname failed: %w", err)
-	}
-
-	release := strings.TrimRight(string(buf.Release[:]), "\x00")
-	kernelPath := "/boot/vmlinuz-" + release
-
-	f, err := os.Open(kernelPath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+func checkKernel(root string, getenv func(string) string) error {
+	if kernel := getenv("SUPERMIN_KERNEL"); kernel != "" {
+		if err := checkReadable(kernel); err != nil {
+			return fmt.Errorf("virt-customize needs a kernel that your user can read, and SUPERMIN_KERNEL names another file: %w", err)
+		}
+		modules := getenv("SUPERMIN_MODULES")
+		if modules == "" {
 			return nil
 		}
-		if errors.Is(err, os.ErrPermission) {
-			return fmt.Errorf(
-				"kernel %s is not readable by the current user; "+
-					"libguestfs/supermin requires read access to the kernel to build its appliance. "+
-					"Fix: sudo chmod 644 /boot/vmlinuz-*",
-				kernelPath,
-			)
+		if err := checkReadable(filepath.Join(modules, "modules.dep")); err != nil {
+			return fmt.Errorf("virt-customize needs the index that depmod writes into the directory of SUPERMIN_MODULES: %w", err)
 		}
-		return fmt.Errorf("checking kernel readability: %w", err)
+		return nil
 	}
-	_ = f.Close()
+
+	kernels, err := kernelsBelow(root)
+	if err != nil {
+		return err
+	}
+	if len(kernels) == 0 {
+		return fmt.Errorf("virt-customize needs a kernel, and this machine has none in /boot/vmlinuz-* or /lib/modules/*/vmlinuz; run once: %s", installKernel)
+	}
+	for _, kernel := range kernels {
+		if err := checkReadable(kernel); err != nil {
+			return fmt.Errorf("virt-customize needs a kernel that your user can read: %w; run once: %s", err, makeKernelReadable)
+		}
+	}
 	return nil
+}
+
+func kernelsBelow(root string) ([]string, error) {
+	for _, pattern := range []string{"lib/modules/*/vmlinuz", "boot/vmlinuz-*"} {
+		kernels, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			return nil, fmt.Errorf("looking for kernels in %s: %w", pattern, err)
+		}
+		if len(kernels) > 0 {
+			return kernels, nil
+		}
+	}
+	return nil, nil
+}
+
+func checkReadable(path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }
 
 func createQcow2Overlay(basePath, overlayPath string) error {
@@ -72,10 +99,6 @@ func createQcow2Overlay(basePath, overlayPath string) error {
 }
 
 func runVirtCustomize(ctx context.Context, imagePath string, spec *v1.ImageCustomizeSpec) error {
-	if err := checkKernelReadable(); err != nil {
-		return err
-	}
-
 	virtArgs := []string{"-a", imagePath}
 
 	if len(spec.Packages) > 0 {
@@ -86,17 +109,7 @@ func runVirtCustomize(ctx context.Context, imagePath string, spec *v1.ImageCusto
 		virtArgs = append(virtArgs, "--run-command", c)
 	}
 
-	// Build the command, prepending ELEVATED_PREPEND_CMD if set.
-	// virt-customize needs root to read /boot/vmlinuz-* for the libguestfs appliance.
-	var cmd *exec.Cmd
-	if elevatedCmd := os.Getenv("ELEVATED_PREPEND_CMD"); elevatedCmd != "" {
-		parts := strings.Fields(elevatedCmd)
-		fullArgs := append(parts[1:], "virt-customize")
-		fullArgs = append(fullArgs, virtArgs...)
-		cmd = exec.CommandContext(ctx, parts[0], fullArgs...)
-	} else {
-		cmd = exec.CommandContext(ctx, "virt-customize", virtArgs...)
-	}
+	cmd := exec.CommandContext(ctx, "virt-customize", virtArgs...)
 	cmd.Env = append(os.Environ(), "LIBGUESTFS_BACKEND=direct")
 
 	output, err := cmd.CombinedOutput()

@@ -53,6 +53,7 @@ The provider supports three resource types:
 | QEMU/KVM | 6.0+ | KVM for hardware acceleration |
 | qemu-img | Any | For disk image creation |
 | genisoimage/mkisofs/xorriso | Any | For cloud-init ISO |
+| virt-customize and a kernel that your user can read | Any | For `customize` of an image. [Image Management](../cmd/testenv-vm/docs/usage.md#image-management) names the command that you run once |
 
 **Hardware requirements:**
 - CPU with virtualization extensions (Intel VT-x or AMD-V)

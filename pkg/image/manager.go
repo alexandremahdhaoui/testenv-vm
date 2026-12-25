@@ -203,6 +203,9 @@ func (m *CacheManager) ensureCustomizedImage(ctx context.Context, name string, s
 	if err := checkVirtCustomize(); err != nil {
 		return nil, err
 	}
+	if err := checkKernel("/", os.Getenv); err != nil {
+		return nil, err
+	}
 
 	baseSpec := v1.ImageSpec{Source: spec.Source, Sha256: spec.Sha256}
 	baseState, err := m.EnsureImage(ctx, name+"-base", baseSpec)
