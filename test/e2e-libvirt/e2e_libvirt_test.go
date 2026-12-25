@@ -93,7 +93,7 @@ func ensureBaseImage(t *testing.T) string {
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
-		os.Remove(imagePath)
+		_ = os.Remove(imagePath)
 		t.Fatalf("failed to download base image: %v", err)
 	}
 
@@ -104,7 +104,9 @@ func ensureBaseImage(t *testing.T) string {
 func prepareLibvirtDir(t *testing.T, dir string) {
 	t.Helper()
 
-	os.Chmod(dir, 0o755)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatalf("opening the directory for libvirt: %v", err)
+	}
 
 	setfaclPath, err := exec.LookPath("setfacl")
 	if err != nil {
@@ -116,8 +118,8 @@ func prepareLibvirtDir(t *testing.T, dir string) {
 		if err := checkCmd.Run(); err != nil {
 			continue
 		}
-		exec.Command(setfaclPath, "-m", "g:"+group+":rwx", dir).Run()
-		exec.Command(setfaclPath, "-d", "-m", "g:"+group+":rwx", dir).Run()
+		_ = exec.Command(setfaclPath, "-m", "g:"+group+":rwx", dir).Run()
+		_ = exec.Command(setfaclPath, "-d", "-m", "g:"+group+":rwx", dir).Run()
 	}
 }
 
@@ -154,8 +156,11 @@ func TestLibvirtVMLifecycle(t *testing.T) {
 	stateDir := filepath.Join(tmpDir, "state")
 	artifactDir := filepath.Join(tmpDir, "artifacts")
 
-	os.MkdirAll(stateDir, 0o755)
-	os.MkdirAll(artifactDir, 0o755)
+	for _, dir := range []string{stateDir, artifactDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("creating %s: %v", dir, err)
+		}
+	}
 	prepareLibvirtDir(t, tmpDir)
 	prepareLibvirtDir(t, stateDir)
 	prepareLibvirtDir(t, artifactDir)
@@ -273,7 +278,7 @@ func testSSHConnectivity(t *testing.T, keyPath, vmName string) {
 	if err != nil {
 		t.Fatalf("failed to create client: %v", err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()

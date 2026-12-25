@@ -103,7 +103,7 @@ func TestCreateStateDirs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	stateDir := filepath.Join(tmpDir, "state")
 
@@ -136,7 +136,7 @@ func TestCreateStateDirs_Idempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	stateDir := filepath.Join(tmpDir, "state")
 
@@ -153,9 +153,8 @@ func TestCreateStateDirs_Idempotent(t *testing.T) {
 }
 
 func TestLoadConfig_Defaults(t *testing.T) {
-	// Clear environment variables
-	os.Unsetenv("TESTENV_VM_LIBVIRT_URI")
-	os.Unsetenv("TESTENV_VM_STATE_DIR")
+	t.Setenv("TESTENV_VM_LIBVIRT_URI", "")
+	t.Setenv("TESTENV_VM_STATE_DIR", "")
 
 	config, err := loadConfig()
 	if err != nil {
@@ -183,9 +182,8 @@ func TestLoadConfig_Defaults(t *testing.T) {
 }
 
 func TestLoadConfig_SessionURI(t *testing.T) {
-	os.Setenv("TESTENV_VM_LIBVIRT_URI", "qemu:///session")
-	os.Unsetenv("TESTENV_VM_STATE_DIR")
-	defer os.Unsetenv("TESTENV_VM_LIBVIRT_URI")
+	t.Setenv("TESTENV_VM_LIBVIRT_URI", "qemu:///session")
+	t.Setenv("TESTENV_VM_STATE_DIR", "")
 
 	config, err := loadConfig()
 	if err != nil {
@@ -204,10 +202,8 @@ func TestLoadConfig_SessionURI(t *testing.T) {
 }
 
 func TestLoadConfig_CustomEnvVars(t *testing.T) {
-	os.Setenv("TESTENV_VM_LIBVIRT_URI", "qemu+ssh://user@host/system")
-	os.Setenv("TESTENV_VM_STATE_DIR", "/custom/state/dir")
-	defer os.Unsetenv("TESTENV_VM_LIBVIRT_URI")
-	defer os.Unsetenv("TESTENV_VM_STATE_DIR")
+	t.Setenv("TESTENV_VM_LIBVIRT_URI", "qemu+ssh://user@host/system")
+	t.Setenv("TESTENV_VM_STATE_DIR", "/custom/state/dir")
 
 	config, err := loadConfig()
 	if err != nil {

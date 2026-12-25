@@ -105,6 +105,13 @@ func TestDAG_AddNode(t *testing.T) {
 	}
 }
 
+func addEdge(t *testing.T, dag *DAG, from, to v1.ResourceRef) {
+	t.Helper()
+	if err := dag.AddEdge(from, to); err != nil {
+		t.Fatalf("adding the edge from %v to %v: %v", from, to, err)
+	}
+}
+
 func TestDAG_AddEdge(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -146,11 +153,7 @@ func TestDAG_AddEdge(t *testing.T) {
 			setup: func(dag *DAG) {
 				dag.AddNode(v1.ResourceRef{Kind: "key", Name: "key1"})
 				dag.AddNode(v1.ResourceRef{Kind: "vm", Name: "vm1"})
-				// Add edge first time
-				dag.AddEdge(
-					v1.ResourceRef{Kind: "vm", Name: "vm1"},
-					v1.ResourceRef{Kind: "key", Name: "key1"},
-				)
+				addEdge(t, dag, v1.ResourceRef{Kind: "vm", Name: "vm1"}, v1.ResourceRef{Kind: "key", Name: "key1"})
 			},
 			from:      v1.ResourceRef{Kind: "vm", Name: "vm1"},
 			to:        v1.ResourceRef{Kind: "key", Name: "key1"},
@@ -293,13 +296,10 @@ func TestDAG_TopologicalSort_ComplexDependencies(t *testing.T) {
 	dag.AddNode(vm1)
 	dag.AddNode(vm2)
 
-	// network depends on key1
-	dag.AddEdge(net, key1)
-	// vm1 depends on network and key2
-	dag.AddEdge(vm1, net)
-	dag.AddEdge(vm1, key2)
-	// vm2 depends on network
-	dag.AddEdge(vm2, net)
+	addEdge(t, dag, net, key1)
+	addEdge(t, dag, vm1, net)
+	addEdge(t, dag, vm1, key2)
+	addEdge(t, dag, vm2, net)
 
 	phases, err := dag.TopologicalSort()
 	if err != nil {
@@ -342,8 +342,8 @@ func TestDAG_HasCycle_NoCycle(t *testing.T) {
 	dag.AddNode(net)
 	dag.AddNode(vm)
 
-	dag.AddEdge(vm, net)
-	dag.AddEdge(net, key)
+	addEdge(t, dag, vm, net)
+	addEdge(t, dag, net, key)
 
 	if dag.HasCycle() {
 		t.Error("HasCycle() returned true for acyclic graph")
@@ -362,9 +362,9 @@ func TestDAG_HasCycle_WithCycle(t *testing.T) {
 	dag.AddNode(c)
 
 	// Create cycle: a -> b -> c -> a
-	dag.AddEdge(a, b)
-	dag.AddEdge(b, c)
-	dag.AddEdge(c, a)
+	addEdge(t, dag, a, b)
+	addEdge(t, dag, b, c)
+	addEdge(t, dag, c, a)
 
 	if !dag.HasCycle() {
 		t.Error("HasCycle() returned false for cyclic graph")
@@ -390,8 +390,8 @@ func TestDAG_DependsOn(t *testing.T) {
 	dag.AddNode(vm)
 
 	// vm -> net -> key
-	dag.AddEdge(vm, net)
-	dag.AddEdge(net, key)
+	addEdge(t, dag, vm, net)
+	addEdge(t, dag, net, key)
 
 	tests := []struct {
 		name     string
@@ -630,8 +630,8 @@ func TestBuildDAG_CycleDetection(t *testing.T) {
 	dag.AddNode(b)
 
 	// Create cycle
-	dag.AddEdge(a, b)
-	dag.AddEdge(b, a)
+	addEdge(t, dag, a, b)
+	addEdge(t, dag, b, a)
 
 	if !dag.HasCycle() {
 		t.Error("HasCycle() should detect cycle")
@@ -667,9 +667,9 @@ func TestDAG_EdgeCount(t *testing.T) {
 	}
 
 	// Add edges
-	dag.AddEdge(b, a)
-	dag.AddEdge(c, a)
-	dag.AddEdge(c, b)
+	addEdge(t, dag, b, a)
+	addEdge(t, dag, c, a)
+	addEdge(t, dag, c, b)
 
 	if dag.EdgeCount() != 3 {
 		t.Errorf("expected 3 edges, got %d", dag.EdgeCount())
@@ -767,7 +767,7 @@ func TestDAG_HasCycle_SelfLoop(t *testing.T) {
 	dag.AddNode(a)
 
 	// Self loop
-	dag.AddEdge(a, a)
+	addEdge(t, dag, a, a)
 
 	if !dag.HasCycle() {
 		t.Error("HasCycle() should detect self loop")
@@ -785,7 +785,7 @@ func TestDAG_HasCycle_LongChain(t *testing.T) {
 	}
 
 	for i := 0; i < 4; i++ {
-		dag.AddEdge(refs[i], refs[i+1])
+		addEdge(t, dag, refs[i], refs[i+1])
 	}
 
 	// No cycle
@@ -794,7 +794,7 @@ func TestDAG_HasCycle_LongChain(t *testing.T) {
 	}
 
 	// Add edge to create cycle: e -> a
-	dag.AddEdge(refs[4], refs[0])
+	addEdge(t, dag, refs[4], refs[0])
 
 	if !dag.HasCycle() {
 		t.Error("HasCycle() should detect cycle after adding closing edge")

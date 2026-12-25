@@ -156,8 +156,7 @@ func createTestenv(t *testing.T, specMap map[string]any) *TestEnv {
 
 	result, err := orch.Create(ctx, input)
 	if err != nil {
-		// Clean up on failure
-		orch.Close()
+		_ = orch.Close()
 		t.Fatalf("failed to create test environment: %v", err)
 	}
 
@@ -205,7 +204,7 @@ func deleteTestenv(t *testing.T, env *TestEnv) error {
 	// Ensure orchestrator is closed when done
 	defer func() {
 		if env.Orch != nil {
-			env.Orch.Close()
+			_ = env.Orch.Close()
 		}
 	}()
 
@@ -334,45 +333,6 @@ func assertArtifactNotNil(t *testing.T, env *TestEnv) {
 	}
 }
 
-// assertResourceCount asserts the expected count of resources in the artifact.
-func assertResourceCount(t *testing.T, env *TestEnv, expectedVMs, expectedNetworks, expectedKeys int) {
-	t.Helper()
-
-	// Count VMs from metadata
-	vmCount := 0
-	for key := range env.Artifact.Metadata {
-		if len(key) > 15 && key[:15] == "testenv-vm.vm." && key[len(key)-3:] == ".ip" {
-			vmCount++
-		}
-	}
-
-	// Count networks from metadata
-	networkCount := 0
-	for key := range env.Artifact.Metadata {
-		if len(key) > 20 && key[:20] == "testenv-vm.network." && key[len(key)-3:] == ".ip" {
-			networkCount++
-		}
-	}
-
-	// Count keys from files
-	keyCount := 0
-	for key := range env.Artifact.Files {
-		if len(key) > 15 && key[:15] == "testenv-vm.key." {
-			keyCount++
-		}
-	}
-
-	if vmCount != expectedVMs {
-		t.Errorf("expected %d VMs, got %d", expectedVMs, vmCount)
-	}
-	if networkCount != expectedNetworks {
-		t.Errorf("expected %d networks, got %d", expectedNetworks, networkCount)
-	}
-	if keyCount != expectedKeys {
-		t.Errorf("expected %d keys, got %d", expectedKeys, keyCount)
-	}
-}
-
 // assertManagedResourcesContains checks that managed resources contain expected patterns.
 func assertManagedResourcesContains(t *testing.T, env *TestEnv, patterns ...string) {
 	t.Helper()
@@ -404,21 +364,6 @@ func contains(s, substr string) bool {
 		}
 	}
 	return false
-}
-
-// createClientFromArtifact creates a Client from the test environment artifact.
-// Uses ArtifactProvider to extract VM connection info.
-func createClientFromArtifact(t *testing.T, artifact *v1.TestEnvArtifact, vmName string, opts ...client.ClientOption) *client.Client {
-	t.Helper()
-
-	prov := provider.NewArtifactProvider(artifact,
-		provider.WithDefaultUser("testuser"),
-	)
-
-	c, err := client.NewClient(prov, vmName, opts...)
-	require.NoError(t, err, "failed to create client for VM %s", vmName)
-
-	return c
 }
 
 // createMockSSHRunner creates a MockSSHRunner for testing without real SSH.

@@ -37,7 +37,7 @@ type engineInATerminal struct {
 	stdin       io.WriteCloser
 	stdout      io.ReadCloser
 	providerLog string
-	exited      chan error
+	exited      chan struct{}
 }
 
 func providerThatNeedsThreeSecondsForAMachine(t *testing.T) (engine, logPath string) {
@@ -76,7 +76,7 @@ func createInATerminal(t *testing.T) *engineInATerminal {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting the engine: %v", err)
 	}
-	terminal := &engineInATerminal{t: t, cmd: cmd, stdin: stdin, stdout: stdout, providerLog: logPath, exited: make(chan error, 1)}
+	terminal := &engineInATerminal{t: t, cmd: cmd, stdin: stdin, stdout: stdout, providerLog: logPath, exited: make(chan struct{})}
 
 	terminal.send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
 		"protocolVersion": "2024-11-05", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "t", "version": "1"},
@@ -135,7 +135,10 @@ func (e *engineInATerminal) pressCtrlC() {
 
 func (e *engineInATerminal) waitForExit() {
 	e.t.Helper()
-	go func() { e.exited <- e.cmd.Wait() }()
+	go func() {
+		defer close(e.exited)
+		_ = e.cmd.Wait()
+	}()
 	select {
 	case <-e.exited:
 	case <-time.After(20 * time.Second):

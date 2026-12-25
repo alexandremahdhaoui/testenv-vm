@@ -79,7 +79,7 @@ func TestTheTalosISOAndTheOpenWrtImageBootAnswerTheirPortsAndLeaveNothingBehind(
 	if err != nil {
 		t.Fatalf("creating orchestrator: %v", err)
 	}
-	defer orch.Close()
+	defer func() { _ = orch.Close() }()
 
 	testID := "e2e-boot-" + time.Now().Format("20060102-150405")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)

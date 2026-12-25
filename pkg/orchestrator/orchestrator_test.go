@@ -103,7 +103,7 @@ func TestOrchestrator_Create_InvalidSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	input := &v1.CreateInput{
@@ -126,7 +126,7 @@ func TestOrchestrator_Create_InvalidSpecMap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	input := &v1.CreateInput{
@@ -151,7 +151,7 @@ func TestOrchestrator_Create_EmptySpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	tmpDir := t.TempDir()
@@ -178,7 +178,7 @@ func TestOrchestrator_Delete_NonExistentState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	input := &v1.DeleteInput{
@@ -199,7 +199,7 @@ func TestOrchestrator_Delete_ExistingState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	// Manually create a state file to simulate an existing environment
 	// (bypassing Create which requires a working provider)
@@ -248,7 +248,7 @@ func TestOrchestrator_Delete_RemovesArtifactDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	// Manually create state and artifact directory
 	// (bypassing Create which requires a working provider)
@@ -543,7 +543,7 @@ func TestOrchestrator_Create_ValidationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	tmpDir := t.TempDir()
@@ -576,7 +576,7 @@ func TestOrchestrator_Create_ProviderStartFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	ctx := context.Background()
 	tmpDir := t.TempDir()
@@ -683,7 +683,7 @@ func TestOrchestrator_Config(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewOrchestrator() error = %v", err)
 			}
-			defer orch.Close()
+			defer func() { _ = orch.Close() }()
 
 			expectedStateDir := config.StateDir
 			if orch.config.StateDir != expectedStateDir {

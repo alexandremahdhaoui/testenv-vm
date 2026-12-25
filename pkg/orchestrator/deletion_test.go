@@ -215,7 +215,7 @@ func TestAMachineStandsInTheRecordBeforeItsProviderStartsIt(t *testing.T) {
 	deleteErr := deleteEnv(engineAfterTheCrash)
 
 	provider.stop("hang.vm_create")
-	<-created
+	t.Logf("the create that was running answered: %v", <-created)
 	if deleteErr != nil {
 		t.Fatalf("Delete() error = %v", deleteErr)
 	}

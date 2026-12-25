@@ -64,14 +64,14 @@ func integrationTestProvider(t *testing.T) (*Provider, func()) {
 
 	disksDir := filepath.Join(tmpDir, "disks")
 	if err := os.MkdirAll(disksDir, 0o755); err != nil {
-		os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(tmpDir)
 		t.Fatalf("failed to create disks directory: %v", err)
 	}
 	prepareLibvirtDir(t, disksDir)
 
 	cloudinitDir := filepath.Join(tmpDir, "cloudinit")
 	if err := os.MkdirAll(cloudinitDir, 0o755); err != nil {
-		os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(tmpDir)
 		t.Fatalf("failed to create cloudinit directory: %v", err)
 	}
 	prepareLibvirtDir(t, cloudinitDir)
@@ -81,18 +81,18 @@ func integrationTestProvider(t *testing.T) (*Provider, func()) {
 		uri = "qemu:///system"
 	}
 
-	os.Setenv("TESTENV_VM_LIBVIRT_URI", uri)
-	os.Setenv("TESTENV_VM_STATE_DIR", tmpDir)
+	t.Setenv("TESTENV_VM_LIBVIRT_URI", uri)
+	t.Setenv("TESTENV_VM_STATE_DIR", tmpDir)
 
 	provider, err := NewProvider()
 	if err != nil {
-		os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(tmpDir)
 		t.Skipf("failed to create provider (libvirt may not be running): %v", err)
 	}
 
 	cleanup := func() {
-		provider.Close()
-		os.RemoveAll(tmpDir)
+		_ = provider.Close()
+		_ = os.RemoveAll(tmpDir)
 	}
 
 	return provider, cleanup
@@ -182,7 +182,7 @@ func ensureBaseImage(t *testing.T) string {
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
-		os.Remove(imagePath)
+		_ = os.Remove(imagePath)
 		t.Fatalf("failed to download base image: %v", err)
 	}
 

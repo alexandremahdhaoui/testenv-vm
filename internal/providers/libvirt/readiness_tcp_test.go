@@ -30,7 +30,7 @@ func TestWaitForTCPPassesWhenThePortAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listening: %v", err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	port := listener.Addr().(*net.TCPAddr).Port
 
 	opErr := waitForTCP(t.Context(), &providerv1.TCPReadinessSpec{Port: port, Timeout: "10s"}, "127.0.0.1")
@@ -45,7 +45,9 @@ func TestWaitForTCPTimesOutWhenThePortStaysClosed(t *testing.T) {
 		t.Fatalf("listening: %v", err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	listener.Close()
+	if err := listener.Close(); err != nil {
+		t.Fatalf("closing the port: %v", err)
+	}
 
 	opErr := waitForTCP(t.Context(), &providerv1.TCPReadinessSpec{Port: port, Timeout: "1s"}, "127.0.0.1")
 	if opErr == nil {
@@ -61,7 +63,7 @@ func TestWaitForReadinessRunsTheTCPCheckWithoutSSH(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listening: %v", err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	port := listener.Addr().(*net.TCPAddr).Port
 
 	opErr := waitForReadiness(t.Context(), &providerv1.ReadinessSpec{
@@ -92,7 +94,7 @@ func TestWaitForTCPDialsTheDeclaredAddressInsteadOfTheResolvedIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listening: %v", err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	port := listener.Addr().(*net.TCPAddr).Port
 
 	opErr := waitForTCP(t.Context(), &providerv1.TCPReadinessSpec{Port: port, Address: "127.0.0.1", Timeout: "10s"}, "203.0.113.1")

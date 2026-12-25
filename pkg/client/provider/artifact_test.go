@@ -82,7 +82,7 @@ func TestGetVMInfoExtractsIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	keyPath := filepath.Join(tmpDir, "test-key")
 	keyContent := []byte("test-private-key-content")
@@ -126,7 +126,7 @@ func TestGetVMInfoReadsKeyFromFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	keyPath := filepath.Join(tmpDir, "test-key")
 	keyContent := []byte("-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----")
@@ -201,7 +201,7 @@ func TestGetVMInfoFallbackToFirstKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	keyPath := filepath.Join(tmpDir, "default-key")
 	keyContent := []byte("default-key-content")

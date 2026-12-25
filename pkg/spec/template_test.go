@@ -468,10 +468,6 @@ func TestExtractTemplateRefs(t *testing.T) {
 	})
 
 	t.Run("finds VM references", func(t *testing.T) {
-		type CustomSpec struct {
-			ConnectTo string
-		}
-		// Use a map since providerSpec is map[string]any
 		spec := map[string]any{
 			"vms": []any{
 				map[string]any{

@@ -307,7 +307,7 @@ func TestCleanupOnFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create orchestrator: %v", err)
 	}
-	defer orch.Close()
+	defer func() { _ = orch.Close() }()
 
 	// Try to create - should fail
 	ctx := context.Background()
@@ -412,7 +412,7 @@ func TestClientConstruction(t *testing.T) {
 
 	// Create client with mock SSH
 	c, mockRunner := createClientWithMockSSH(t, env.Artifact, "test-vm")
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	// Verify client was constructed
 	assert.NotNil(t, c)
@@ -441,7 +441,7 @@ func TestClientWithPrivilegeEscalation(t *testing.T) {
 	}()
 
 	c, mockRunner := createClientWithMockSSH(t, env.Artifact, "test-vm")
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	// Create context with sudo
 	execCtx := client.NewExecutionContext().
@@ -469,7 +469,7 @@ func TestClientFileCopyFormatting(t *testing.T) {
 	}()
 
 	c, mockRunner := createClientWithMockSSH(t, env.Artifact, "test-vm")
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	// Create a temp file to copy
 	tmpFile := filepath.Join(t.TempDir(), "test.txt")

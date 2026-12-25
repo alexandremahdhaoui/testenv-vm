@@ -56,7 +56,7 @@ func TestTheArtifactHoldsExactlyTheVariablesThatTheSpecNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer orchestrator.Close()
+	defer func() { _ = orchestrator.Close() }()
 
 	withoutAddress := map[string]any{"name": "a1-node-1"}
 	artifact := orchestrator.buildArtifact("test-1", &v1.EnvironmentState{Resources: v1.ResourceMap{

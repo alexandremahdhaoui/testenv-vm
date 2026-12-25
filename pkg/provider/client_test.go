@@ -76,7 +76,7 @@ func (mp *mockProcess) handleRequests() {
 			resp := mp.responses[mp.respIndex]
 			mp.respIndex++
 			mp.mu.Unlock()
-			mp.stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = mp.stdoutWriter.Write([]byte(resp + "\n"))
 		} else {
 			mp.mu.Unlock()
 			// No more responses
@@ -92,11 +92,7 @@ func (mp *mockProcess) Close() error {
 		return nil
 	}
 	mp.closed = true
-	mp.stdin.Close()
-	mp.stdout.Close()
-	mp.stdinReader.Close()
-	mp.stdoutWriter.Close()
-	return nil
+	return errors.Join(mp.stdin.Close(), mp.stdout.Close(), mp.stdinReader.Close(), mp.stdoutWriter.Close())
 }
 
 // newTestClient creates a Client with a mock process for synchronous (callSync) tests.
@@ -135,10 +131,9 @@ func newTestClientWithRouter(t *testing.T) (*Client, io.ReadCloser, io.WriteClos
 	go client.responseRouter()
 
 	cleanup := func() {
-		stdinWriter.Close()
-		stdoutWriter.Close()
-		stdinReader.Close()
-		// Wait for router to exit
+		_ = stdinWriter.Close()
+		_ = stdoutWriter.Close()
+		_ = stdinReader.Close()
 		<-client.routerDone
 	}
 
@@ -150,7 +145,7 @@ func TestCallSyncWithValidResponse(t *testing.T) {
 	response := `{"jsonrpc":"2.0","id":1,"result":{"key":"value"}}`
 
 	mp := newMockProcess([]string{response})
-	defer mp.Close()
+	defer func() { _ = mp.Close() }()
 
 	client := newTestClient(mp)
 
@@ -170,7 +165,7 @@ func TestCallSyncWithErrorResponse(t *testing.T) {
 	response := `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Invalid Request"}}`
 
 	mp := newMockProcess([]string{response})
-	defer mp.Close()
+	defer func() { _ = mp.Close() }()
 
 	client := newTestClient(mp)
 
@@ -190,7 +185,7 @@ func TestCallSyncWithIDMismatch(t *testing.T) {
 	response := `{"jsonrpc":"2.0","id":2,"result":{}}`
 
 	mp := newMockProcess([]string{response})
-	defer mp.Close()
+	defer func() { _ = mp.Close() }()
 
 	client := newTestClient(mp)
 
@@ -209,7 +204,7 @@ func TestCallSyncWithMalformedResponse(t *testing.T) {
 	response := `not valid json`
 
 	mp := newMockProcess([]string{response})
-	defer mp.Close()
+	defer func() { _ = mp.Close() }()
 
 	client := newTestClient(mp)
 
@@ -237,7 +232,7 @@ func TestCallWithValidResponse(t *testing.T) {
 				continue
 			}
 			resp := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":{"key":"value"}}`, req.ID)
-			stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = stdoutWriter.Write([]byte(resp + "\n"))
 		}
 	}()
 
@@ -265,7 +260,7 @@ func TestCallWithErrorResponse(t *testing.T) {
 				continue
 			}
 			resp := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32600,"message":"Invalid Request"}}`, req.ID)
-			stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = stdoutWriter.Write([]byte(resp + "\n"))
 		}
 	}()
 
@@ -332,8 +327,7 @@ func TestCallConcurrentAccess(t *testing.T) {
 				Result:  json.RawMessage(`{}`),
 			}
 			data, _ := json.Marshal(resp)
-			stdoutWriter.Write(data)
-			stdoutWriter.Write([]byte("\n"))
+			_, _ = stdoutWriter.Write(append(data, '\n'))
 		}
 	}()
 
@@ -404,7 +398,7 @@ func TestCallPublicMethod(t *testing.T) {
 				continue
 			}
 			resp := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":%s}`, req.ID, string(mcpResultJSON))
-			stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = stdoutWriter.Write([]byte(resp + "\n"))
 		}
 	}()
 
@@ -439,7 +433,7 @@ func TestInitializeRaceCondition(t *testing.T) {
 	initResponse := `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"test","version":"1.0.0"}}}`
 
 	mp := newMockProcess([]string{initResponse})
-	defer mp.Close()
+	defer func() { _ = mp.Close() }()
 
 	client := newTestClient(mp)
 
@@ -482,11 +476,13 @@ func TestCallWithParams(t *testing.T) {
 	go func() {
 		scanner := bufio.NewScanner(stdinReader)
 		if scanner.Scan() {
-			json.Unmarshal(scanner.Bytes(), &capturedRequest)
+			if err := json.Unmarshal(scanner.Bytes(), &capturedRequest); err != nil {
+				t.Errorf("reading the request: %v", err)
+			}
 			captured.Done()
 			// Respond with matching ID
 			resp := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":{}}`, capturedRequest.ID)
-			stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = stdoutWriter.Write([]byte(resp + "\n"))
 		}
 		// Drain remaining
 		for scanner.Scan() {
@@ -537,7 +533,7 @@ func TestCallWithToolCallError(t *testing.T) {
 				continue
 			}
 			resp := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":%s}`, req.ID, string(mcpResultJSON))
-			stdoutWriter.Write([]byte(resp + "\n"))
+			_, _ = stdoutWriter.Write([]byte(resp + "\n"))
 		}
 	}()
 
@@ -581,7 +577,9 @@ func TestNotify(t *testing.T) {
 	go func() {
 		scanner := bufio.NewScanner(stdinReader)
 		if scanner.Scan() {
-			json.Unmarshal(scanner.Bytes(), &capturedNotification)
+			if err := json.Unmarshal(scanner.Bytes(), &capturedNotification); err != nil {
+				t.Errorf("reading the notification: %v", err)
+			}
 		}
 		close(done)
 	}()
@@ -591,7 +589,7 @@ func TestNotify(t *testing.T) {
 		t.Fatalf("notify() returned error: %v", err)
 	}
 
-	stdinWriter.Close()
+	_ = stdinWriter.Close()
 	<-done
 
 	if capturedNotification.JSONRPC != "2.0" {
@@ -627,8 +625,7 @@ func TestResponseRouterEOF(t *testing.T) {
 	// Give time for the call to register in pending
 	time.Sleep(50 * time.Millisecond)
 
-	// Close stdout to simulate provider exit -> scanner EOF -> router exit
-	stdoutWriter.Close()
+	_ = stdoutWriter.Close()
 
 	select {
 	case err := <-errCh:
@@ -642,10 +639,9 @@ func TestResponseRouterEOF(t *testing.T) {
 		t.Fatal("call() did not unblock after router exit")
 	}
 
-	// Wait for routerDone
 	<-client.routerDone
 
-	stdinReader.Close()
+	_ = stdinReader.Close()
 }
 
 // TestResponseRouterOrphanedResponse tests that the router handles responses
@@ -667,7 +663,9 @@ func TestResponseRouterOrphanedResponse(t *testing.T) {
 
 	// Send a response with an ID that nobody is waiting for
 	orphanedResp := `{"jsonrpc":"2.0","id":9999,"result":{"key":"orphaned"}}` + "\n"
-	stdoutWriter.Write([]byte(orphanedResp))
+	if _, err := stdoutWriter.Write([]byte(orphanedResp)); err != nil {
+		t.Fatalf("sending the response that nobody waits for: %v", err)
+	}
 
 	// Give the router time to process
 	time.Sleep(50 * time.Millisecond)

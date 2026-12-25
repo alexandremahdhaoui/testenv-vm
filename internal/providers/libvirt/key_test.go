@@ -35,7 +35,7 @@ func testProvider(t *testing.T) (*Provider, func()) {
 
 	// Create state directories
 	if err := createStateDirs(tmpDir); err != nil {
-		os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(tmpDir)
 		t.Fatalf("Failed to create state dirs: %v", err)
 	}
 
@@ -46,7 +46,7 @@ func testProvider(t *testing.T) (*Provider, func()) {
 	p := NewProviderWithConfig(config, nil)
 
 	cleanup := func() {
-		os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(tmpDir)
 	}
 
 	return p, cleanup
