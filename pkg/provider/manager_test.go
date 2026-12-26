@@ -29,8 +29,12 @@ import (
 
 const versionOfTheTests = "v1.2.3"
 
+func newManagerOfTheTests() *Manager {
+	return NewManager(versionOfTheTests, enginestart.Resolve)
+}
+
 func TestNewManager(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 	if m == nil {
 		t.Fatal("NewManager returned nil")
 	}
@@ -41,7 +45,7 @@ func TestNewManager(t *testing.T) {
 
 func TestManagerGet(t *testing.T) {
 	t.Run("non-existent provider", func(t *testing.T) {
-		m := NewManager(versionOfTheTests)
+		m := newManagerOfTheTests()
 		_, err := m.Get("non-existent")
 		if err == nil {
 			t.Error("expected error for non-existent provider")
@@ -49,7 +53,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("stopped provider", func(t *testing.T) {
-		m := NewManager(versionOfTheTests)
+		m := newManagerOfTheTests()
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusStopped,
@@ -63,7 +67,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("failed provider", func(t *testing.T) {
-		m := NewManager(versionOfTheTests)
+		m := newManagerOfTheTests()
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusFailed,
@@ -77,7 +81,7 @@ func TestManagerGet(t *testing.T) {
 	})
 
 	t.Run("running provider without client", func(t *testing.T) {
-		m := NewManager(versionOfTheTests)
+		m := newManagerOfTheTests()
 		m.mu.Lock()
 		m.providers["test"] = &ProviderInfo{
 			Status: StatusRunning,
@@ -93,7 +97,7 @@ func TestManagerGet(t *testing.T) {
 }
 
 func TestManagerGetInfo(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	t.Run("non-existent provider", func(t *testing.T) {
 		info, exists := m.GetInfo("non-existent")
@@ -125,7 +129,7 @@ func TestManagerGetInfo(t *testing.T) {
 }
 
 func TestManagerList(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	names := m.List()
 	if len(names) != 0 {
@@ -155,7 +159,7 @@ func TestManagerList(t *testing.T) {
 }
 
 func TestManagerStopNonExistent(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 	err := m.Stop("non-existent")
 	if err == nil {
 		t.Error("expected error for non-existent provider")
@@ -163,7 +167,7 @@ func TestManagerStopNonExistent(t *testing.T) {
 }
 
 func TestManagerStopAlreadyStopped(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 	m.mu.Lock()
 	m.providers["test"] = &ProviderInfo{
 		Status: StatusStopped,
@@ -177,7 +181,7 @@ func TestManagerStopAlreadyStopped(t *testing.T) {
 }
 
 func TestManagerStopAll(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	m.mu.Lock()
 	m.providers["provider1"] = &ProviderInfo{Status: StatusStopped}
@@ -191,7 +195,7 @@ func TestManagerStopAll(t *testing.T) {
 }
 
 func TestManagerConcurrentAccess(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	m.mu.Lock()
 	m.providers["test"] = &ProviderInfo{
@@ -217,7 +221,7 @@ func TestManagerConcurrentAccess(t *testing.T) {
 
 func TestTheResolverOfForgeFindsTheProviderWithTheVersionOfTestenvVM(t *testing.T) {
 	const engine = "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub"
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 	var received []string
 	m.resolve = func(engineURI, toolVersion string) (enginestart.Program, error) {
 		received = append(received, engineURI, toolVersion)
@@ -238,7 +242,7 @@ func TestTheResolverOfForgeFindsTheProviderWithTheVersionOfTestenvVM(t *testing.
 }
 
 func TestAnAddressWithTheSchemeGoIsRefusedWithItsNewForm(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	err := m.Start(v1.ProviderConfig{Name: "libvirt", Engine: "go://github.com/user/repo/cmd/tool@v1.0.0"})
 
@@ -253,7 +257,7 @@ func TestAnAddressWithTheSchemeGoIsRefusedWithItsNewForm(t *testing.T) {
 }
 
 func TestEveryOtherSchemeIsRefusedByTheResolverOfForge(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	if _, err := m.commandOf("https://github.com/user/repo"); !errors.Is(err, enginestart.ErrScheme) {
 		t.Errorf("https:// answered %v, want %v", err, enginestart.ErrScheme)
@@ -263,26 +267,28 @@ func TestEveryOtherSchemeIsRefusedByTheResolverOfForge(t *testing.T) {
 	}
 }
 
-func TestThePathOfAProgramStartsThisProgram(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+func TestThePathOfAProgramIsRefusedWithTheAddressToWrite(t *testing.T) {
+	m := newManagerOfTheTests()
 
-	cmd, err := m.commandOf("echo")
-	if err != nil {
-		t.Fatalf("the manager refuses a program on PATH: %v", err)
-	}
-	if want := []string{"echo", "--mcp"}; !slices.Equal(cmd.Args, want) {
-		t.Errorf("the provider starts with %q, want %q", cmd.Args, want)
-	}
-
-	for _, missing := range []string{"/this/path/does/not/exist", "./this/does/not/exist"} {
-		if _, err := m.commandOf(missing); err == nil || !strings.Contains(err.Error(), missing) {
-			t.Errorf("%s answered %v, want a refusal that names the path", missing, err)
+	for path, address := range map[string]string{
+		"sh":                                   "forge://sh",
+		"/bin/sh":                              "forge://sh",
+		"./build/bin/testenv-vm-provider-stub": "forge://testenv-vm-provider-stub",
+	} {
+		err := m.Start(v1.ProviderConfig{Name: "local", Engine: path})
+		if err == nil {
+			t.Fatalf("the manager starts the path %s", path)
+		}
+		for _, part := range []string{`"local"`, `"` + path + `"`, "Write a forge:// address, for example " + address} {
+			if !strings.Contains(err.Error(), part) {
+				t.Errorf("the refusal %q does not name %s", err, part)
+			}
 		}
 	}
 }
 
 func TestManagerStartWithInvalidEngine(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	config := v1.ProviderConfig{
 		Name:   "test-provider",
@@ -304,7 +310,7 @@ func TestManagerStartWithInvalidEngine(t *testing.T) {
 }
 
 func TestManagerStartDuplicateProvider(t *testing.T) {
-	m := NewManager(versionOfTheTests)
+	m := newManagerOfTheTests()
 
 	m.mu.Lock()
 	m.providers["test-provider"] = &ProviderInfo{

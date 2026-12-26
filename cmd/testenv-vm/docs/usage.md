@@ -63,7 +63,35 @@ testenv:
                   - "{{ .Keys.vm-ssh.PublicKey }}"
 ```
 
-The `engine` of a provider is an address with `forge://` or the path of a program. The provider starts in the version of testenv-vm when its address names no version, so only the address of testenv-vm needs a version. testenv-vm refuses the old scheme `go://` and names the new address.
+### Providers
+
+The `engine` of a provider is an address with `forge://`. `forge config validate` refuses a path, an unknown name and an address that is not on your allow list. A provider of testenv-vm starts in the version of testenv-vm when its address names no version, so only the address of testenv-vm needs a version. testenv-vm refuses the old scheme `go://` and names the new address.
+
+One environment can use several providers. A provider of another repository needs its complete address with a version:
+
+```yaml
+providers:
+  - name: libvirt
+    engine: forge://testenv-vm-provider-libvirt
+    default: true
+  - name: cloud
+    engine: forge://github.com/acme/machines/cmd/testenv-vm-provider-cloud@v1.2.0
+vms:
+  - name: worker
+    provider: cloud
+    spec:
+      memory: 2048
+      vcpus: 2
+```
+
+forge starts a program of another repository only when the allow list of your user names its address. The allow list is the file `~/.config/forge/config.yaml`:
+
+```yaml
+allow:
+  - github.com/acme/machines
+```
+
+The signed list of forge names only the engines of the toolchain. Go compiles a provider of another repository from its source, so your machine needs Go for such a provider. [DESIGN.md](https://github.com/alexandremahdhaoui/testenv-vm/blob/main/DESIGN.md) describes the tools that a provider must have.
 
 ## Configuration Reference
 
@@ -309,7 +337,15 @@ A kernel in another directory works without root. Name it with the variables `SU
 
 ## When a Deletion Fails
 
-Delete every environment with the old testenv-vm before you update from v0.16.0 or older. The record of an old environment names its provider with `go://`, and the new testenv-vm refuses this scheme, so the virtual machines stay.
+testenv-vm starts only providers with a `forge://` address. Delete two kinds of old environments with the old testenv-vm before you update:
+
+- An environment whose record names the provider with `go://`. The releases up to v0.16.0 wrote such records.
+- An environment whose record names the provider by a path, for example `./build/bin/testenv-vm-provider-libvirt`. The releases up to v0.62.0 wrote such records.
+
+The new testenv-vm refuses to delete such an environment, so its virtual machines stay. After an update, follow two steps to delete it:
+
+1. Open the record that the error names. Replace the value of `engine` in `spec.providers` with the `forge://` address of the provider, for example `forge://testenv-vm-provider-libvirt`.
+2. Run `forge test delete-env <stage> <testID>` again.
 
 A failed `delete` returns an error and keeps the record of the environment. The record is the file `{stateDir}/state/testenv-<testID>.json`, and the error names its full path. Run `forge test delete-env <stage> <testID>` again when the provider works.
 

@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client/provider"
@@ -140,17 +141,7 @@ func TestLibvirtVMLifecycle(t *testing.T) {
 	}
 
 	projectRoot := getProjectRoot(t)
-	if providers, ok := specMap["providers"].([]any); ok {
-		for _, p := range providers {
-			if provider, ok := p.(map[string]any); ok {
-				if engine, ok := provider["engine"].(string); ok {
-					if len(engine) > 2 && engine[:2] == "./" {
-						provider["engine"] = filepath.Join(projectRoot, engine[2:])
-					}
-				}
-			}
-		}
-	}
+	t.Chdir(projectRoot)
 
 	tmpDir := t.TempDir()
 	stateDir := filepath.Join(tmpDir, "state")
@@ -166,6 +157,7 @@ func TestLibvirtVMLifecycle(t *testing.T) {
 	prepareLibvirtDir(t, artifactDir)
 
 	orch, err := orchestrator.NewOrchestrator(orchestrator.Config{
+		Resolve:          enginestart.Resolve,
 		StateDir:         stateDir,
 		ImageCacheDir:    filepath.Join(tmpDir, "images"),
 		CleanupOnFailure: true,

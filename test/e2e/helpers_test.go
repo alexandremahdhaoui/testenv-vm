@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client"
@@ -125,13 +126,12 @@ func createTestenv(t *testing.T, specMap map[string]any) *TestEnv {
 		t.Fatalf("failed to create artifact directory: %v", err)
 	}
 
-	// Fix provider engine paths to be absolute
 	projectRoot := getProjectRoot(t)
-	fixProviderPaths(specMap, projectRoot)
 
 	// Create orchestrator with configuration
 	imageCacheDir := filepath.Join(tmpDir, "images")
 	orch, err := orchestrator.NewOrchestrator(orchestrator.Config{
+		Resolve:          enginestart.Resolve,
 		StateDir:         stateDir,
 		ImageCacheDir:    imageCacheDir,
 		CleanupOnFailure: true,
@@ -166,29 +166,6 @@ func createTestenv(t *testing.T, specMap map[string]any) *TestEnv {
 		Orch:     orch,
 		TmpDir:   tmpDir,
 		StateDir: stateDir,
-	}
-}
-
-// fixProviderPaths converts relative provider engine paths to absolute paths.
-// This is necessary because the tests may run from different working directories.
-func fixProviderPaths(specMap map[string]any, projectRoot string) {
-	providers, ok := specMap["providers"].([]any)
-	if !ok {
-		return
-	}
-	for _, p := range providers {
-		provider, ok := p.(map[string]any)
-		if !ok {
-			continue
-		}
-		engine, ok := provider["engine"].(string)
-		if !ok {
-			continue
-		}
-		// Check if it's a relative path (starts with ./)
-		if len(engine) > 2 && engine[:2] == "./" {
-			provider["engine"] = filepath.Join(projectRoot, engine[2:])
-		}
 	}
 }
 

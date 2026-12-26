@@ -22,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/alexandremahdhaoui/forge/pkg/engineframework"
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	"github.com/alexandremahdhaoui/forge/pkg/engineversion"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
@@ -44,6 +45,7 @@ func orchestratorFor(recordDir, providerDir string) (*orchestrator.Orchestrator,
 	}
 	o, err := orchestrator.NewOrchestrator(orchestrator.Config{
 		Version:          engineversion.GetEffectiveVersion(Version),
+		Resolve:          enginestart.Resolve,
 		StateDir:         recordDir,
 		ImageCacheDir:    os.Getenv("TESTENV_VM_IMAGE_CACHE_DIR"),
 		CleanupOnFailure: getEnvOrDefault("TESTENV_VM_CLEANUP_ON_FAILURE", "true") == "true",

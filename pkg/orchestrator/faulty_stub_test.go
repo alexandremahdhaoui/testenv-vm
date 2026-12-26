@@ -32,6 +32,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/internal/providers/stub"
@@ -215,6 +216,12 @@ type faultyStub struct {
 	engine string
 }
 
+func programOfTheAddress(engine, _ string) (enginestart.Program, error) {
+	program := strings.TrimPrefix(engine, "forge://")
+	_, err := os.Stat(program)
+	return enginestart.Program{Path: program}, err
+}
+
 func newFaultyStub(t *testing.T) *faultyStub {
 	t.Helper()
 	dir := t.TempDir()
@@ -349,7 +356,7 @@ func (s *faultyStub) waitForCall(tool string) {
 
 func (s *faultyStub) spec(networks, vms []any) map[string]any {
 	return map[string]any{
-		"providers": []any{map[string]any{"name": "stub", "engine": s.engine, "default": true}},
+		"providers": []any{map[string]any{"name": "stub", "engine": "forge://" + s.engine, "default": true}},
 		"networks":  networks,
 		"vms":       vms,
 	}
@@ -370,7 +377,7 @@ func smallVM(name, network, hostname string) map[string]any {
 
 func orchestratorIn(t *testing.T, stateDir string) *Orchestrator {
 	t.Helper()
-	o, err := NewOrchestrator(Config{StateDir: stateDir, ImageCacheDir: t.TempDir(), CleanupOnFailure: true})
+	o, err := NewOrchestrator(Config{Resolve: programOfTheAddress, StateDir: stateDir, ImageCacheDir: t.TempDir(), CleanupOnFailure: true})
 	if err != nil {
 		t.Fatalf("NewOrchestrator() error = %v", err)
 	}

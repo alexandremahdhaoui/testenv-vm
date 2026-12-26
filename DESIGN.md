@@ -189,7 +189,7 @@ Start of each resource:
 
 ### Engine Resolution
 
-The function `enginestart.Resolve` of forge finds the program of a provider address with `forge://`. testenv-vm hands over its own version, so an address without a version gets the version of testenv-vm. An unreleased testenv-vm starts a provider on `PATH` when both programs come from the same commit. An `engine` without a scheme is the path of a program.
+The function `enginestart.Resolve` of forge finds the program of a provider address with `forge://`. testenv-vm hands over its own version, so an address without a version gets the version of testenv-vm. An unreleased testenv-vm starts a provider on `PATH` when both programs come from the same commit. testenv-vm refuses the path of a program, because no signature proves the program behind a path. The refusal names the `forge://` address to write.
 
 ### Testenv Chain Composition
 
@@ -347,6 +347,8 @@ The build target `gen-testenv-vm` reads `spec.openapi.yaml` and produces `zz_gen
 - `zz_generated.main.go` -- MCP server bootstrap
 - `zz_generated.mcp.go` -- MCP tool registration, routing and input validation
 - `zz_generated.docs.go` -- Tool documentation
+
+The build target `gen-testenv-vm-provider-libvirt` does the same for the tools that `cmd/providers/testenv-vm-provider-libvirt/forge-dev.yaml` declares. The declaration also puts the address and the digest of the provider into the signed list of forge, so forge downloads the provider and nobody needs Go.
 
 ### Package Catalog
 

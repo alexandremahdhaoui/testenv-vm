@@ -36,6 +36,7 @@ const StateDirVariable = "TESTENV_VM_STATE_DIR"
 
 type Config struct {
 	Version          string
+	Resolve          provider.Resolver
 	StateDir         string
 	ImageCacheDir    string
 	CleanupOnFailure bool
@@ -54,7 +55,11 @@ type CreateResult struct {
 }
 
 func NewOrchestrator(config Config) (*Orchestrator, error) {
-	manager := provider.NewManager(config.Version)
+	if config.Resolve == nil {
+		return nil, errors.New("the configuration names no function that finds the program of a provider")
+	}
+
+	manager := provider.NewManager(config.Version, config.Resolve)
 
 	store := state.NewStore(config.StateDir)
 
@@ -254,7 +259,7 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 	if err := o.executor.ExecuteDelete(ctx, envState, isoConfig); err != nil {
 		record := o.store.RecordPath(input.TestID)
 		return fmt.Errorf("deleting test environment %q, its record stays in %s: %w\n%s",
-			input.TestID, record, errors.Join(append(startErrors, err)...), wayOut(record))
+			input.TestID, record, errors.Join(append(startErrors, err)...), wayOut(record, envState.Spec))
 	}
 
 	if envState.ArtifactDir != "" {
@@ -271,7 +276,16 @@ func (o *Orchestrator) Delete(ctx context.Context, input *v1.DeleteInput) error 
 	return nil
 }
 
-func wayOut(record string) string {
+func wayOut(record string, spec *v1.Spec) string {
+	if spec != nil {
+		for _, recorded := range spec.Providers {
+			if !strings.HasPrefix(recorded.Engine, "forge://") {
+				return fmt.Sprintf("an older testenv-vm created this environment: "+
+					"open %s, replace the engine %q of the provider %q with its forge:// address "+
+					"and delete the environment again", record, recorded.Engine, recorded.Name)
+			}
+		}
+	}
 	return fmt.Sprintf("delete the environment again when the provider works: "+
 		"if the provider can never delete a resource, delete that resource by hand, remove %s and delete the environment again", record)
 }

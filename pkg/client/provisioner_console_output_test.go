@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/provider"
@@ -98,8 +99,10 @@ func toolCallText(result *providerv1.OperationResult) (any, error) {
 func TestCreateVMAsksTheProviderToLogTheSerialConsoleUnderTheArtifactDirectory(t *testing.T) {
 	capturePath := filepath.Join(t.TempDir(), "vm_create.json")
 	t.Setenv(fakeProviderCaptureEnv, capturePath)
-	manager := provider.NewManager("v1.2.3")
-	if err := manager.Start(v1.ProviderConfig{Name: "fake", Engine: os.Args[0]}); err != nil {
+	manager := provider.NewManager("v1.2.3", func(string, string) (enginestart.Program, error) {
+		return enginestart.Program{Path: os.Args[0]}, nil
+	})
+	if err := manager.Start(v1.ProviderConfig{Name: "fake", Engine: "forge://fake"}); err != nil {
 		t.Fatalf("starting the fake provider: %v", err)
 	}
 	t.Cleanup(func() { _ = manager.StopAll() })

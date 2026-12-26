@@ -1,0 +1,136 @@
+# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+openapi: 3.0.3
+info:
+  title: testenv-vm-provider-libvirt
+  version: 0.1.0
+  description: The requests and the answer that testenv-vm exchanges with its libvirt provider.
+
+components:
+  schemas:
+    Spec:
+      type: object
+      description: This provider reads no settings. The variables TESTENV_VM_LIBVIRT_URI and TESTENV_VM_STATE_DIR choose the connection and the directory for files.
+
+    CapabilitiesRequest:
+      type: object
+      description: The request for the capabilities has no values.
+
+    GetRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Name of the resource.
+
+    ListRequest:
+      type: object
+      properties:
+        filter:
+          type: object
+          additionalProperties: true
+          description: Conditions that a listed resource must meet.
+
+    DeleteRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Name of the resource.
+        recorded:
+          type: object
+          additionalProperties: true
+          description: State of the resource that testenv-vm recorded after the creation.
+
+    KeyCreateRequest:
+      type: object
+      required:
+        - name
+        - spec
+      properties:
+        name:
+          type: string
+          description: Name of the key.
+        spec:
+          type: object
+          additionalProperties: true
+          description: Settings of the key. The document of testenv-vm describes them as the spec of an entry in keys.
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Settings that only this provider knows.
+
+    NetworkCreateRequest:
+      type: object
+      required:
+        - name
+        - kind
+        - spec
+      properties:
+        name:
+          type: string
+          description: Name of the network.
+        kind:
+          type: string
+          description: Kind of the network. The kinds are nat, isolated and bridge.
+        spec:
+          type: object
+          additionalProperties: true
+          description: Settings of the network. The document of testenv-vm describes them as the spec of an entry in networks.
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Settings that only this provider knows.
+
+    VMCreateRequest:
+      type: object
+      required:
+        - name
+        - spec
+        - consoleOutput
+      properties:
+        name:
+          type: string
+          description: Name of the virtual machine.
+        spec:
+          type: object
+          additionalProperties: true
+          description: Settings of the machine. The document of testenv-vm describes them as the spec of an entry in vms.
+        consoleOutput:
+          type: string
+          description: File that receives the output of the serial console.
+        providerSpec:
+          type: object
+          additionalProperties: true
+          description: Settings that only this provider knows.
+
+    OperationResult:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          description: Whether the operation worked.
+        error:
+          type: object
+          additionalProperties: true
+          description: Code, message and details of the failure, and whether a repeat can help.
+        resource:
+          description: The resource, or the list of resources.
