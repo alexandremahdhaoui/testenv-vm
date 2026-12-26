@@ -84,7 +84,8 @@ components:
         engine:
           type: string
           minLength: 1
-          description: Path to the provider binary or Go package.
+          format: engine
+          description: Address of the provider, for example forge://testenv-vm-provider-libvirt.
         default:
           type: boolean
           description: Marks this provider as the default for resources without explicit provider.

@@ -63,7 +63,35 @@ testenv:
                   - "{{ .Keys.vm-ssh.PublicKey }}"
 ```
 
-The `engine` of a provider is an address with `forge://` or the path of a program. The provider starts in the version of testenv-vm when its address names no version, so only the address of testenv-vm needs a version. testenv-vm refuses the old scheme `go://` and names the new address.
+### Providers
+
+The `engine` of a provider is an address with `forge://`. `forge config validate` refuses a path, an unknown name and an address that is not on your allow list. A provider of testenv-vm starts in the version of testenv-vm when its address names no version, so only the address of testenv-vm needs a version. testenv-vm refuses the old scheme `go://` and names the new address.
+
+One environment can use several providers. A provider of another repository needs its complete address with a version:
+
+```yaml
+providers:
+  - name: libvirt
+    engine: forge://testenv-vm-provider-libvirt
+    default: true
+  - name: cloud
+    engine: forge://github.com/acme/machines/cmd/testenv-vm-provider-cloud@v1.2.0
+vms:
+  - name: worker
+    provider: cloud
+    spec:
+      memory: 2048
+      vcpus: 2
+```
+
+forge starts a program of another repository only when the allow list of your user names its address. The allow list is the file `~/.config/forge/config.yaml`:
+
+```yaml
+allow:
+  - github.com/acme/machines
+```
+
+The signed list of forge names only the engines of the toolchain. Go compiles a provider of another repository from its source, so your machine needs Go for such a provider. [DESIGN.md](https://github.com/alexandremahdhaoui/testenv-vm/blob/main/DESIGN.md) describes the tools that a provider must have.
 
 ## Configuration Reference
 
