@@ -348,6 +348,8 @@ The build target `gen-testenv-vm` reads `spec.openapi.yaml` and produces `zz_gen
 - `zz_generated.mcp.go` -- MCP tool registration, routing and input validation
 - `zz_generated.docs.go` -- Tool documentation
 
+The build target `gen-testenv-vm-provider-libvirt` does the same for the tools that `cmd/providers/testenv-vm-provider-libvirt/forge-dev.yaml` declares. The declaration also puts the address and the digest of the provider into the signed list of forge, so forge downloads the provider and nobody needs Go.
+
 ### Package Catalog
 
 **Public packages (`pkg/`):**

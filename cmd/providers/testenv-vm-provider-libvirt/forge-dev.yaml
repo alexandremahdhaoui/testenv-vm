@@ -1,0 +1,77 @@
+# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: testenv-vm-provider-libvirt
+kind: mcp-server
+version: 0.1.0
+description: Creates SSH keys, networks and virtual machines of testenv-vm with libvirt.
+openapi:
+  specPath: ./spec.openapi.yaml
+generate:
+  packageName: main
+  docsBaseURL: https://raw.githubusercontent.com/alexandremahdhaoui/testenv-vm/refs/heads/main
+layout:
+  tools:
+    - name: provider_capabilities
+      description: Name the resources and the operations of this provider.
+      input: CapabilitiesRequest
+      output: OperationResult
+    - name: key_create
+      description: Create an SSH key.
+      input: KeyCreateRequest
+      output: OperationResult
+    - name: key_get
+      description: Read one SSH key by its name.
+      input: GetRequest
+      output: OperationResult
+    - name: key_list
+      description: List all SSH keys.
+      input: ListRequest
+      output: OperationResult
+    - name: key_delete
+      description: Delete one SSH key by its name.
+      input: DeleteRequest
+      output: OperationResult
+    - name: network_create
+      description: Create a network.
+      input: NetworkCreateRequest
+      output: OperationResult
+    - name: network_get
+      description: Read one network by its name.
+      input: GetRequest
+      output: OperationResult
+    - name: network_list
+      description: List all networks.
+      input: ListRequest
+      output: OperationResult
+    - name: network_delete
+      description: Delete one network by its name.
+      input: DeleteRequest
+      output: OperationResult
+    - name: vm_create
+      description: Create a virtual machine and wait until it is ready.
+      input: VMCreateRequest
+      output: OperationResult
+    - name: vm_get
+      description: Read one virtual machine by its name.
+      input: GetRequest
+      output: OperationResult
+    - name: vm_list
+      description: List all virtual machines.
+      input: ListRequest
+      output: OperationResult
+    - name: vm_delete
+      description: Delete one virtual machine by its name.
+      input: DeleteRequest
+      output: OperationResult

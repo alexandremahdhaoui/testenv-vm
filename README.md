@@ -124,7 +124,7 @@ See [Libvirt Provider](./docs/libvirt-provider.md) for provider-specific configu
 
 ## How do I build and test?
 
-5 build targets: `gen-testenv-vm`, `format-code`, `testenv-vm`, `testenv-vm-provider-stub`, `testenv-vm-provider-libvirt`.
+6 build targets: `gen-testenv-vm`, `gen-testenv-vm-provider-libvirt`, `format-code`, `testenv-vm`, `testenv-vm-provider-stub`, `testenv-vm-provider-libvirt`.
 
 9 test stages: 3 lint (`lint-tags`, `lint-license`, `lint`), 1 unit, 1 integration, 4 e2e (`e2e`, `e2e_libvirt`, `e2e_libvirt_delete`, `e2e_boot`).
 

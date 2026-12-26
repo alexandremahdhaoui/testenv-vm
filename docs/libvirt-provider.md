@@ -111,20 +111,12 @@ Add the libvirt provider to your testenv spec:
 ```yaml
 providers:
   - name: libvirt
-    engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt
+    engine: forge://testenv-vm-provider-libvirt
     default: true
     spec: {}
 ```
 
-For local development, use a local binary path:
-
-```yaml
-providers:
-  - name: libvirt
-    engine: ./build/bin/testenv-vm-provider-libvirt
-    default: true
-    spec: {}
-```
+forge downloads the provider of its own release and starts it only when the digest fits the signed list of the release. Inside of a checkout of testenv-vm, the complete address `forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-libvirt` starts the source of the checkout.
 
 ## What network types are supported?
 
@@ -488,7 +480,7 @@ Complete example to create a VM with SSH access:
 # testenv-spec.yaml
 providers:
   - name: libvirt
-    engine: ./build/bin/testenv-vm-provider-libvirt
+    engine: forge://testenv-vm-provider-libvirt
     default: true
     spec: {}
 
