@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
 	"gopkg.in/yaml.v3"
@@ -45,7 +46,9 @@ func TestTheTalosISOAndTheOpenWrtImageBootAnswerTheirPortsAndLeaveNothingBehind(
 	requireLibvirt(t)
 	projectRoot := findProjectRoot(t)
 
-	specMap := loadScenario(t, filepath.Join(projectRoot, "test", "e2e", "scenarios", "boot_talos_openwrt.yaml"), projectRoot)
+	t.Chdir(projectRoot)
+
+	specMap := loadScenario(t, filepath.Join(projectRoot, "test", "e2e", "scenarios", "boot_talos_openwrt.yaml"))
 
 	tmpDir, err := os.MkdirTemp(os.TempDir(), "testenv-vm-e2e-boot-")
 	if err != nil {
@@ -72,6 +75,7 @@ func TestTheTalosISOAndTheOpenWrtImageBootAnswerTheirPortsAndLeaveNothingBehind(
 	grantLibvirtAccess(imageCacheDir)
 
 	orch, err := orchestrator.NewOrchestrator(orchestrator.Config{
+		Resolve:          enginestart.Resolve,
 		StateDir:         stateDir,
 		ImageCacheDir:    imageCacheDir,
 		CleanupOnFailure: true,
@@ -213,7 +217,7 @@ func requireLibvirt(t *testing.T) {
 	}
 }
 
-func loadScenario(t *testing.T, path, projectRoot string) map[string]any {
+func loadScenario(t *testing.T, path string) map[string]any {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -222,17 +226,6 @@ func loadScenario(t *testing.T, path, projectRoot string) map[string]any {
 	var specMap map[string]any
 	if err := yaml.Unmarshal(data, &specMap); err != nil {
 		t.Fatalf("parsing scenario %s: %v", path, err)
-	}
-	providers, _ := specMap["providers"].([]any)
-	for _, p := range providers {
-		provider, ok := p.(map[string]any)
-		if !ok {
-			continue
-		}
-		engine, _ := provider["engine"].(string)
-		if strings.HasPrefix(engine, "./") {
-			provider["engine"] = filepath.Join(projectRoot, engine[2:])
-		}
 	}
 	return specMap
 }

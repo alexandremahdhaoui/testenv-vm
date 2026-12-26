@@ -34,7 +34,7 @@
 
 providers:
   - name: stub
-    engine: ./build/bin/testenv-vm-provider-stub
+    engine: forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub
     default: true
     spec: {}
 

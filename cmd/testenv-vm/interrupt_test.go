@@ -20,7 +20,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -40,26 +39,9 @@ type engineInATerminal struct {
 	exited      chan struct{}
 }
 
-func providerThatNeedsThreeSecondsForAMachine(t *testing.T) (engine, logPath string) {
-	t.Helper()
-	dir := t.TempDir()
-	engine, logPath = filepath.Join(dir, "provider"), filepath.Join(dir, "log")
-	script := fmt.Sprintf(`#!/bin/sh
-while IFS= read -r line; do
-  printf '%%s\n' "$line" >> %[1]q
-  case "$line" in *'"vm_create"'*) sleep 3;; esac
-  printf '%%s\n' "$line"
-done | %[2]q --mcp
-`, logPath, stubProviderBinary)
-	if err := os.WriteFile(engine, []byte(script), 0o700); err != nil {
-		t.Fatalf("writing the provider script: %v", err)
-	}
-	return engine, logPath
-}
-
 func createInATerminal(t *testing.T) *engineInATerminal {
 	t.Helper()
-	engine, logPath := providerThatNeedsThreeSecondsForAMachine(t)
+	logPath := filepath.Join(recordProviders(t), "calls")
 	workDir := t.TempDir()
 	cmd := exec.Command(engineBinary, "--mcp")
 	cmd.Dir = workDir
@@ -87,7 +69,7 @@ func createInATerminal(t *testing.T) *engineInATerminal {
 		"arguments": map[string]any{
 			"testID": "env", "stage": "e2e", "tmpDir": workDir, "metadata": map[string]string{},
 			"spec": map[string]any{
-				"providers": []any{map[string]any{"name": "stub", "engine": engine, "default": true}},
+				"providers": []any{map[string]any{"name": "stub", "engine": recordingProvider, "default": true}},
 				"networks":  []any{map[string]any{"name": "one", "kind": "nat", "spec": map[string]any{"cidr": "192.168.100.0/24"}}},
 				"vms": []any{map[string]any{"name": "a", "spec": map[string]any{
 					"memory": 512, "vcpus": 1, "network": "one",

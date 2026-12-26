@@ -18,8 +18,8 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -43,17 +43,19 @@ type ProviderInfo struct {
 	oneAtATime sync.Mutex
 }
 
+type Resolver func(engineURI, toolVersion string) (enginestart.Program, error)
+
 type Manager struct {
 	version   string
-	resolve   func(engineURI, toolVersion string) (enginestart.Program, error)
+	resolve   Resolver
 	providers map[string]*ProviderInfo
 	mu        sync.RWMutex
 }
 
-func NewManager(version string) *Manager {
+func NewManager(version string, resolve Resolver) *Manager {
 	return &Manager{
 		version:   version,
-		resolve:   enginestart.Resolve,
+		resolve:   resolve,
 		providers: make(map[string]*ProviderInfo),
 	}
 }
@@ -222,20 +224,11 @@ func (m *Manager) commandOf(engine string) (*exec.Cmd, error) {
 		return nil, fmt.Errorf("the scheme of %q does not exist any more, write %q: a complete address starts with its host, for example github.com", engine, "forge://"+address)
 	}
 	if !strings.Contains(engine, "://") {
-		return commandOfProgram(engine)
+		return nil, fmt.Errorf("%q is not the address of a provider. testenv-vm starts no path, because nothing proves the program behind it. Write a forge:// address, for example forge://%s", engine, filepath.Base(engine))
 	}
 	program, err := m.resolve(engine, m.version)
 	if err != nil {
 		return nil, err
 	}
 	return exec.Command(program.Path, append(program.Args, "--mcp")...), nil
-}
-
-func commandOfProgram(engine string) (*exec.Cmd, error) {
-	if _, err := exec.LookPath(engine); err != nil {
-		if _, err := os.Stat(engine); err != nil {
-			return nil, fmt.Errorf("binary %q not found: %w", engine, err)
-		}
-	}
-	return exec.Command(engine, "--mcp"), nil
 }

@@ -22,7 +22,7 @@
 
 providers:
   - name: libvirt
-    engine: ./build/bin/testenv-vm-provider-libvirt
+    engine: forge://testenv-vm-provider-libvirt
     default: true
     spec: {}
 

@@ -36,6 +36,7 @@ const StateDirVariable = "TESTENV_VM_STATE_DIR"
 
 type Config struct {
 	Version          string
+	Resolve          provider.Resolver
 	StateDir         string
 	ImageCacheDir    string
 	CleanupOnFailure bool
@@ -54,7 +55,11 @@ type CreateResult struct {
 }
 
 func NewOrchestrator(config Config) (*Orchestrator, error) {
-	manager := provider.NewManager(config.Version)
+	if config.Resolve == nil {
+		return nil, errors.New("the configuration names no function that finds the program of a provider")
+	}
+
+	manager := provider.NewManager(config.Version, config.Resolve)
 
 	store := state.NewStore(config.StateDir)
 

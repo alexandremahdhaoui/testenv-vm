@@ -189,7 +189,7 @@ Start of each resource:
 
 ### Engine Resolution
 
-The function `enginestart.Resolve` of forge finds the program of a provider address with `forge://`. testenv-vm hands over its own version, so an address without a version gets the version of testenv-vm. An unreleased testenv-vm starts a provider on `PATH` when both programs come from the same commit. An `engine` without a scheme is the path of a program.
+The function `enginestart.Resolve` of forge finds the program of a provider address with `forge://`. testenv-vm hands over its own version, so an address without a version gets the version of testenv-vm. An unreleased testenv-vm starts a provider on `PATH` when both programs come from the same commit. testenv-vm refuses the path of a program, because no signature proves the program behind a path. The refusal names the `forge://` address to write.
 
 ### Testenv Chain Composition
 

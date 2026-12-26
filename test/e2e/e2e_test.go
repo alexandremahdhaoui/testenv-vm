@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alexandremahdhaoui/forge/pkg/enginestart"
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/client"
 	"github.com/alexandremahdhaoui/testenv-vm/pkg/orchestrator"
@@ -300,6 +301,7 @@ func TestCleanupOnFailure(t *testing.T) {
 	// Create orchestrator
 	imageCacheDir := filepath.Join(tmpDir, "images")
 	orch, err := orchestrator.NewOrchestrator(orchestrator.Config{
+		Resolve:          enginestart.Resolve,
 		StateDir:         stateDir,
 		ImageCacheDir:    imageCacheDir,
 		CleanupOnFailure: true,

@@ -47,7 +47,7 @@ func runEngineOrder(path string) error {
 	if err := json.Unmarshal(data, &order); err != nil {
 		return err
 	}
-	o, err := NewOrchestrator(Config{StateDir: order.StateDir, ImageCacheDir: order.TmpDir, CleanupOnFailure: true})
+	o, err := NewOrchestrator(Config{Resolve: programOfTheAddress, StateDir: order.StateDir, ImageCacheDir: order.TmpDir, CleanupOnFailure: true})
 	if err != nil {
 		return err
 	}

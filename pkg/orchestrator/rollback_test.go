@@ -30,7 +30,7 @@ import (
 // newTestExecutorForRollback creates an Executor for testing with a temporary image cache.
 func newTestExecutorForRollback(t *testing.T) (*Executor, *state.Store) {
 	t.Helper()
-	manager := provider.NewManager("v1.2.3")
+	manager := provider.NewManager("v1.2.3", programOfTheAddress)
 	stateDir := t.TempDir()
 	store := state.NewStore(stateDir)
 	imageMgr, err := image.NewCacheManager(t.TempDir())

@@ -21,6 +21,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
@@ -31,6 +32,7 @@ func newTestConfig(t *testing.T) Config {
 	t.Helper()
 	tmpDir := t.TempDir()
 	return Config{
+		Resolve:          programOfTheAddress,
 		StateDir:         filepath.Join(tmpDir, "state"),
 		ImageCacheDir:    filepath.Join(tmpDir, "images"),
 		CleanupOnFailure: true,
@@ -70,6 +72,7 @@ func TestNewOrchestrator_EmptyConfig(t *testing.T) {
 	// Even with empty config, provide ImageCacheDir since /tmp/testenv-vm may not work
 	tmpDir := t.TempDir()
 	config := Config{
+		Resolve:       programOfTheAddress,
 		ImageCacheDir: filepath.Join(tmpDir, "images"),
 	}
 
@@ -79,6 +82,15 @@ func TestNewOrchestrator_EmptyConfig(t *testing.T) {
 	}
 	if orchestrator == nil {
 		t.Fatal("NewOrchestrator() returned nil")
+	}
+}
+
+func TestAConfigurationWithoutAResolverIsRefused(t *testing.T) {
+	config := newTestConfig(t)
+	config.Resolve = nil
+
+	if _, err := NewOrchestrator(config); err == nil || !strings.Contains(err.Error(), "finds the program of a provider") {
+		t.Fatalf("NewOrchestrator() error = %v, want a refusal that names the missing function", err)
 	}
 }
 
@@ -603,6 +615,7 @@ func TestOrchestrator_Create_ProviderStartFailure(t *testing.T) {
 func TestOrchestrator_CleanupOnFailure_Disabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	config := Config{
+		Resolve:          programOfTheAddress,
 		StateDir:         filepath.Join(tmpDir, "state"),
 		ImageCacheDir:    filepath.Join(tmpDir, "images"),
 		CleanupOnFailure: false,
@@ -630,6 +643,7 @@ func TestOrchestrator_Config(t *testing.T) {
 			name: "empty state and cleanup disabled",
 			makeConfig: func(tmpDir string) Config {
 				return Config{
+					Resolve:          programOfTheAddress,
 					StateDir:         "",
 					ImageCacheDir:    filepath.Join(tmpDir, "images"),
 					CleanupOnFailure: false,
@@ -642,6 +656,7 @@ func TestOrchestrator_Config(t *testing.T) {
 			name: "with state dir",
 			makeConfig: func(tmpDir string) Config {
 				return Config{
+					Resolve:       programOfTheAddress,
 					StateDir:      filepath.Join(tmpDir, "state"),
 					ImageCacheDir: filepath.Join(tmpDir, "images"),
 				}
@@ -653,6 +668,7 @@ func TestOrchestrator_Config(t *testing.T) {
 			name: "with cleanup enabled",
 			makeConfig: func(tmpDir string) Config {
 				return Config{
+					Resolve:          programOfTheAddress,
 					StateDir:         filepath.Join(tmpDir, "state"),
 					ImageCacheDir:    filepath.Join(tmpDir, "images"),
 					CleanupOnFailure: true,
@@ -665,6 +681,7 @@ func TestOrchestrator_Config(t *testing.T) {
 			name: "with cleanup disabled",
 			makeConfig: func(tmpDir string) Config {
 				return Config{
+					Resolve:          programOfTheAddress,
 					StateDir:         filepath.Join(tmpDir, "state"),
 					ImageCacheDir:    filepath.Join(tmpDir, "images"),
 					CleanupOnFailure: false,

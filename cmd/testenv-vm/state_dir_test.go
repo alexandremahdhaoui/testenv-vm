@@ -31,12 +31,15 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const prefixOfEnv = "b77349bf"
+const (
+	prefixOfEnv = "b77349bf"
+	unreleased  = "v0.0.0-20260101000000-0123456789ab"
 
-var (
-	engineBinary       string
-	stubProviderBinary string
+	stubProvider      = "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub"
+	recordingProvider = "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/testenv-vm/testdata/recording-provider"
 )
+
+var engineBinary string
 
 func TestMain(m *testing.M) {
 	os.Exit(runWithBuiltPrograms(m))
@@ -51,17 +54,22 @@ func runWithBuiltPrograms(m *testing.M) int {
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	engineBinary = filepath.Join(dir, "testenv-vm")
-	stubProviderBinary = filepath.Join(dir, "testenv-vm-provider-stub")
-	for binary, source := range map[string]string{
-		engineBinary:       ".",
-		stubProviderBinary: "../providers/testenv-vm-provider-stub",
+	for name, source := range map[string]string{
+		"testenv-vm":               ".",
+		"testenv-vm-provider-stub": "../providers/testenv-vm-provider-stub",
+		"recording-provider":       "./testdata/recording-provider",
 	} {
-		if output, err := exec.Command("go", "build", "-o", binary, source).CombinedOutput(); err != nil {
+		build := exec.Command("go", "build", "-ldflags", "-X main.Version="+unreleased, "-o", filepath.Join(dir, name), source)
+		if output, err := build.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "building %s: %v\n%s", source, err, output)
 			return 1
 		}
 	}
-	return m.Run()
+	if err := os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH")); err != nil {
+		fmt.Fprintln(os.Stderr, "putting the built programs on PATH:", err)
+		return 1
+	}
+	return allowlisttest.RunWithAllowedFixtures(m)
 }
 
 type engineCall struct {
@@ -119,18 +127,14 @@ func callEngineInNewProcess(t *testing.T, call engineCall) engineAnswer {
 
 func createWithDeclaredStateDir(t *testing.T, workDir, declaredStateDir string) engineAnswer {
 	t.Helper()
-	return createWithProvider(t, workDir, declaredStateDir, stubProviderBinary)
+	return createWithProvider(t, workDir, declaredStateDir, stubProvider)
 }
 
-func providerThatLogsItsStateDir(t *testing.T) (engine, logPath string) {
+func recordProviders(t *testing.T) (dir string) {
 	t.Helper()
-	dir := t.TempDir()
-	engine, logPath = filepath.Join(dir, "provider"), filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$TESTENV_VM_STATE_DIR\" >> %q\nexec %q \"$@\"\n", logPath, stubProviderBinary)
-	if err := os.WriteFile(engine, []byte(script), 0o700); err != nil {
-		t.Fatalf("writing the provider script: %v", err)
-	}
-	return engine, logPath
+	dir = t.TempDir()
+	t.Setenv("TESTENV_VM_RECORDING_DIR", dir)
+	return dir
 }
 
 func createWithProvider(t *testing.T, workDir, declaredStateDir, engine string) engineAnswer {
@@ -152,19 +156,6 @@ func createWithProvider(t *testing.T, workDir, declaredStateDir, engine string) 
 		t.Fatalf("create failed: %s", answer.message)
 	}
 	return answer
-}
-
-func TestAnAddressWithoutAVersionStartsTheProviderOfTheSameBuild(t *testing.T) {
-	allowlisttest.Allow(t, "github.com/alexandremahdhaoui")
-	t.Setenv("PATH", filepath.Dir(stubProviderBinary)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	workDir := t.TempDir()
-
-	created := createWithProvider(t, workDir, "", "forge://github.com/alexandremahdhaoui/testenv-vm/cmd/providers/testenv-vm-provider-stub")
-
-	deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
-	if deleted.failed {
-		t.Fatalf("delete failed: %s", deleted.message)
-	}
 }
 
 func deleteArgs(metadata map[string]string) map[string]any {
@@ -234,8 +225,8 @@ func TestDeleteFromAnotherWorkingDirectoryFindsARelativeStateDirectory(t *testin
 func TestTheProviderOfADeleteUsesTheStateDirectoryOfTheProviderOfTheCreate(t *testing.T) {
 	for _, declared := range []string{"declared", ""} {
 		workDir := t.TempDir()
-		engine, logPath := providerThatLogsItsStateDir(t)
-		created := createWithProvider(t, workDir, declared, engine)
+		records := recordProviders(t)
+		created := createWithProvider(t, workDir, declared, recordingProvider)
 		deleted := callEngineInNewProcess(t, engineCall{workDir: workDir, tool: "delete", args: deleteArgs(created.metadata)})
 		if deleted.failed {
 			t.Fatalf("delete failed: %s", deleted.message)
@@ -245,7 +236,7 @@ func TestTheProviderOfADeleteUsesTheStateDirectoryOfTheProviderOfTheCreate(t *te
 		if declared != "" {
 			providerDir = filepath.Join(workDir, declared)
 		}
-		log, err := os.ReadFile(logPath)
+		log, err := os.ReadFile(filepath.Join(records, "state-dirs"))
 		if err != nil {
 			t.Fatalf("reading the provider log: %v", err)
 		}
@@ -462,9 +453,9 @@ func TestDeleteOfAFailedSecondEntryNeverTouchesTheFirstEntry(t *testing.T) {
 	}{
 		{"the second entry failed after its record", "first", "second", "missing", false, false},
 		{"the second entry failed before its record", "first", "file/below", "missing", true, false},
-		{"both entries share the default directory", "", "", stubProviderBinary, true, false},
-		{"both entries share a declared directory", "shared", "shared", stubProviderBinary, true, false},
-		{"both entries have the same spec", "", "", stubProviderBinary, true, true},
+		{"both entries share the default directory", "", "", stubProvider, true, false},
+		{"both entries share a declared directory", "shared", "shared", stubProvider, true, false},
+		{"both entries have the same spec", "", "", stubProvider, true, true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			project := t.TempDir()
@@ -472,7 +463,7 @@ func TestDeleteOfAFailedSecondEntryNeverTouchesTheFirstEntry(t *testing.T) {
 				t.Fatalf("writing the file that blocks a state directory: %v", err)
 			}
 			firstDir := filepath.Join(project, ".forge", "testenv-vm", "state")
-			first := entryOfForge{project: project, network: "one", provider: stubProviderBinary}
+			first := entryOfForge{project: project, network: "one", provider: stubProvider}
 			second := entryOfForge{project: project, network: "two", provider: testCase.secondProvider}
 			if testCase.firstDir != "" {
 				firstDir = filepath.Join(project, testCase.firstDir)
@@ -521,8 +512,8 @@ func artifactDirectoryOf(t *testing.T, stateDir string) string {
 
 func TestDeleteOfOneEntryKeepsTheArtifactDirectoryOfTheOtherEntry(t *testing.T) {
 	project := t.TempDir()
-	first := entryOfForge{project: project, stateDir: filepath.Join(project, "first"), network: "one", provider: stubProviderBinary}
-	second := entryOfForge{project: project, stateDir: filepath.Join(project, "second"), network: "two", provider: stubProviderBinary}
+	first := entryOfForge{project: project, stateDir: filepath.Join(project, "first"), network: "one", provider: stubProvider}
+	second := entryOfForge{project: project, stateDir: filepath.Join(project, "second"), network: "two", provider: stubProvider}
 	for _, entry := range []*entryOfForge{&first, &second} {
 		created := callEngineInNewProcess(t, engineCall{workDir: project, tool: "create", args: entry.args()})
 		if created.failed {
@@ -547,7 +538,7 @@ func TestDeleteOfOneEntryKeepsTheArtifactDirectoryOfTheOtherEntry(t *testing.T) 
 func TestDeleteFindsTheEntryThatWasCreatedWithTheVariableOfTheCaller(t *testing.T) {
 	project := t.TempDir()
 	callerDir := filepath.Join(project, "caller")
-	entry := entryOfForge{project: project, network: "one", provider: stubProviderBinary, env: map[string]string{"KUBECONFIG": "k"}}
+	entry := entryOfForge{project: project, network: "one", provider: stubProvider, env: map[string]string{"KUBECONFIG": "k"}}
 	created := callEngineInNewProcess(t, engineCall{workDir: project, stateDir: callerDir, tool: "create", args: entry.args()})
 	if created.failed {
 		t.Fatalf("create failed: %s", created.message)
@@ -566,7 +557,7 @@ func TestDeleteFindsTheEntryThatWasCreatedWithTheVariableOfTheCaller(t *testing.
 
 func TestASecondDeleteOfTheSameEntrySucceeds(t *testing.T) {
 	project := t.TempDir()
-	entry := entryOfForge{project: project, network: "one", provider: stubProviderBinary}
+	entry := entryOfForge{project: project, network: "one", provider: stubProvider}
 	created := callEngineInNewProcess(t, engineCall{workDir: project, tool: "create", args: entry.args()})
 	if created.failed {
 		t.Fatalf("create failed: %s", created.message)
@@ -608,7 +599,7 @@ func TestDeleteRefusesTheRecordOfAnOlderEngineWhenTheMetadataNamesAnotherDirecto
 	before := recordOfTheFirstEntry(t, stateDir)
 
 	deleted := deleteEntry(t, entryOfForge{
-		project: project, stateDir: stateDir, network: "one", provider: stubProviderBinary,
+		project: project, stateDir: stateDir, network: "one", provider: stubProvider,
 		metadata: map[string]string{"testenv-vm.stateDir": filepath.Join(project, "another")},
 	})
 
@@ -628,7 +619,7 @@ func TestDeleteRefusesARecordThatItCannotRead(t *testing.T) {
 		overwriteTheRecord(t, stateDir, []byte("{"))
 
 		deleted := deleteEntry(t, entryOfForge{
-			project: project, stateDir: filepath.Join(project, declared), network: "one", provider: stubProviderBinary,
+			project: project, stateDir: filepath.Join(project, declared), network: "one", provider: stubProvider,
 			metadata: created.metadata,
 		})
 
@@ -645,7 +636,7 @@ func TestDeleteAcceptsTheRecordOfAnOlderEngineInTheDirectoryOfTheEntry(t *testin
 	turnIntoTheRecordOfAnOlderEngine(t, stateDir)
 
 	deleted := deleteEntry(t, entryOfForge{
-		project: project, stateDir: stateDir, network: "one", provider: stubProviderBinary, metadata: created.metadata,
+		project: project, stateDir: stateDir, network: "one", provider: stubProvider, metadata: created.metadata,
 	})
 
 	if deleted.failed {
