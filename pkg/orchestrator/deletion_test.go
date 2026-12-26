@@ -17,6 +17,7 @@
 package orchestrator
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	"testing"
 
 	v1 "github.com/alexandremahdhaoui/testenv-vm/api/v1"
+	"github.com/alexandremahdhaoui/testenv-vm/pkg/state"
 )
 
 func TestAFailedDeletionReturnsAnErrorAndKeepsTheRecordUntilARetrySucceeds(t *testing.T) {
@@ -171,6 +173,46 @@ func TestTheResourcesOfALostRecordAreNamedFromTheMetadata(t *testing.T) {
 		if got := DescribeLostResources("env", metadata); got != want {
 			t.Errorf("DescribeLostResources() = %q, want %q", got, want)
 		}
+	}
+}
+
+func TestTheRefusedDeletionOfAnOldEnvironmentNamesTheWayOutAndTheWayOutWorks(t *testing.T) {
+	for _, scheme := range []string{"", "go://"} {
+		provider := newFaultyStub(t)
+		stateDir := t.TempDir()
+		mustCreate(t, orchestratorIn(t, stateDir), provider.spec([]any{natNetwork("one", "192.168.100.0/24")}, nil))
+		writeEngineIntoTheRecord(t, stateDir, scheme+provider.engine)
+
+		err := deleteEnv(orchestratorIn(t, stateDir))
+		if err == nil {
+			t.Fatalf("Delete() started the engine %s", scheme+provider.engine)
+		}
+		record := state.NewStore(stateDir).RecordPath("env")
+		wayOut := fmt.Sprintf("open %s, replace the engine %q of the provider \"stub\" with its forge:// address", record, scheme+provider.engine)
+		if !strings.Contains(err.Error(), wayOut) {
+			t.Errorf("Delete() error = %v, want the way out %q", err, wayOut)
+		}
+
+		writeEngineIntoTheRecord(t, stateDir, "forge://"+provider.engine)
+		if err := deleteEnv(orchestratorIn(t, stateDir)); err != nil {
+			t.Fatalf("Delete() after the way out, error = %v", err)
+		}
+		if state.NewStore(stateDir).Exists("env") {
+			t.Error("the record stays after the way out")
+		}
+	}
+}
+
+func writeEngineIntoTheRecord(t *testing.T, stateDir, engine string) {
+	t.Helper()
+	store := state.NewStore(stateDir)
+	record, err := store.Load("env")
+	if err != nil {
+		t.Fatalf("reading the record: %v", err)
+	}
+	record.Spec.Providers[0].Engine = engine
+	if err := store.Save(record); err != nil {
+		t.Fatalf("writing the record: %v", err)
 	}
 }
 

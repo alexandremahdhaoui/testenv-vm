@@ -337,7 +337,15 @@ A kernel in another directory works without root. Name it with the variables `SU
 
 ## When a Deletion Fails
 
-Delete every environment with the old testenv-vm before you update from v0.16.0 or older. The record of an old environment names its provider with `go://`, and the new testenv-vm refuses this scheme, so the virtual machines stay.
+testenv-vm starts only providers with a `forge://` address. Delete two kinds of old environments with the old testenv-vm before you update:
+
+- An environment whose record names the provider with `go://`. The releases up to v0.16.0 wrote such records.
+- An environment whose record names the provider by a path, for example `./build/bin/testenv-vm-provider-libvirt`. The releases up to v0.62.0 wrote such records.
+
+The new testenv-vm refuses to delete such an environment, so its virtual machines stay. After an update, follow two steps to delete it:
+
+1. Open the record that the error names. Replace the value of `engine` in `spec.providers` with the `forge://` address of the provider, for example `forge://testenv-vm-provider-libvirt`.
+2. Run `forge test delete-env <stage> <testID>` again.
 
 A failed `delete` returns an error and keeps the record of the environment. The record is the file `{stateDir}/state/testenv-<testID>.json`, and the error names its full path. Run `forge test delete-env <stage> <testID>` again when the provider works.
 

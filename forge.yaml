@@ -76,8 +76,6 @@ test:
 
   - name: e2e
     runner: forge://go-test
-    needs:
-      - testenv-vm-provider-stub
 
   - name: e2e_libvirt
     runner: forge://go-test
