@@ -4,7 +4,7 @@ module github.com/alexandremahdhaoui/testenv-vm
 go 1.27.5
 
 require (
-	github.com/alexandremahdhaoui/forge v0.63.1-0.20261226050308-375597339f0f
+	github.com/alexandremahdhaoui/forge v0.63.1-0.20261226050412-82f5fce45dca
 	github.com/digitalocean/go-libvirt v0.0.0-20251202224409-8b0babaf9393
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	github.com/stretchr/testify v1.12.1
