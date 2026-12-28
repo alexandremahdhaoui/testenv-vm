@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -135,7 +136,7 @@ func NewClient(cmd *exec.Cmd) (*Client, error) {
 		cmd:        cmd,
 		stdin:      stdin,
 		stdout:     stdout,
-		scanner:    bufio.NewScanner(stdout),
+		scanner:    linesOfAnySize(stdout),
 		encoder:    json.NewEncoder(stdin),
 		timeout:    DefaultTimeout,
 		pending:    make(map[int]chan jsonrpcResponse),
@@ -150,6 +151,13 @@ func NewClient(cmd *exec.Cmd) (*Client, error) {
 	go client.responseRouter()
 
 	return client, nil
+}
+
+func linesOfAnySize(output io.Reader) *bufio.Scanner {
+	lines := bufio.NewScanner(output)
+	lines.Buffer(nil, math.MaxInt)
+
+	return lines
 }
 
 func (c *Client) SetTimeout(timeout time.Duration) {

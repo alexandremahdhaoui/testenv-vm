@@ -25,6 +25,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/alexandremahdhaoui/forge/pkg/mcputil"
 	providerv1 "github.com/alexandremahdhaoui/testenv-vm/api/provider/v1"
 	"github.com/alexandremahdhaoui/testenv-vm/internal/providers/stub"
 )
@@ -143,7 +144,7 @@ func runMCPServer() error {
 	log.SetOutput(os.Stderr)
 	log.Printf("Starting testenv-vm-provider-stub MCP server (version: %s)", Version)
 
-	return server.Run(context.Background(), &mcp.StdioTransport{})
+	return server.Run(context.Background(), mcputil.EngineStreams(os.Stdin, os.Stdout))
 }
 
 type EmptyInput struct{}
