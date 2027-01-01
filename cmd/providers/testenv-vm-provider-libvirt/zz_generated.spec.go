@@ -111,7 +111,7 @@ func CapabilitiesRequestFromMap(m map[string]interface{}) (*CapabilitiesRequest,
 	for key := range m {
 		switch key {
 		default:
-			return nil, fmt.Errorf("field %s: not a key of CapabilitiesRequest; the keys are", key)
+			return nil, fmt.Errorf("field %s: not a key of CapabilitiesRequest; the keys are none", key)
 		}
 	}
 	return s, nil
@@ -402,7 +402,7 @@ func SpecFromMap(m map[string]interface{}) (*Spec, error) {
 	for key := range m {
 		switch key {
 		default:
-			return nil, fmt.Errorf("field %s: not a key of Spec; the keys are", key)
+			return nil, fmt.Errorf("field %s: not a key of Spec; the keys are none", key)
 		}
 	}
 	return s, nil
